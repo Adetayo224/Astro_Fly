@@ -12,6 +12,7 @@ import { SettingsPanel } from "./settings-panel"
 import { BookingJobs } from "./booking-jobs"
 import { CataloguePanel, MessagesPanel, PayoutsPanel } from "./network-panels"
 import { ApprovalsPanel, PartnersPanel } from "./partners-panel"
+import { ReviewsPanel } from "./reviews-panel"
 import { Button } from "@/components/ui/button"
 import { Sheet } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils"
 
 const MOCK_TOKEN = "mock-admin"
 
-const TABS = ["bookings", "approvals", "owners", "flyers", "catalogue", "payouts", "messages", "team", "settings"] as const
+const TABS = ["bookings", "approvals", "owners", "flyers", "catalogue", "payouts", "messages", "reviews", "team", "settings"] as const
 type Tab = (typeof TABS)[number]
 const TAB_LABEL: Record<Tab, string> = {
   bookings: "Bookings",
@@ -33,6 +34,7 @@ const TAB_LABEL: Record<Tab, string> = {
   catalogue: "Catalogue",
   payouts: "Payouts",
   messages: "Messages",
+  reviews: "Reviews",
   team: "Team",
   settings: "Settings",
 }
@@ -205,6 +207,7 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
   const [refreshing, setRefreshing] = useState(false)
   const [tab, setTab] = useState<Tab>("bookings")
   const [pendingCount, setPendingCount] = useState(0)
+  const [reviewCount, setReviewCount] = useState(0)
   const [me, setMe] = useState<{ email: string; role: "owner" | "admin" } | null>(null)
   const seenIds = useRef<Set<string> | null>(null)
 
@@ -215,6 +218,10 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
     fetch("/api/admin/approvals", { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setPendingCount(j.owners.length + j.flyers.length + j.drones.length + j.bankRequests.length))
+      .catch(() => {})
+    fetch("/api/admin/reviews", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { reviews: { status: string }[] } | null) => j && setReviewCount(j.reviews.filter((r) => r.status === "pending").length))
       .catch(() => {})
   }, [token])
 
@@ -320,8 +327,10 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
                 )}
                 <span className="relative whitespace-nowrap">
                   {TAB_LABEL[t]}
-                  {t === "approvals" && pendingCount > 0 && (
-                    <span className="ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-amber-400 px-1 font-mono text-[10.5px] text-ink">{pendingCount}</span>
+                  {(t === "approvals" ? pendingCount : t === "reviews" ? reviewCount : 0) > 0 && (
+                    <span className="ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-amber-400 px-1 font-mono text-[10.5px] text-ink">
+                      {t === "approvals" ? pendingCount : reviewCount}
+                    </span>
                   )}
                 </span>
               </button>
@@ -356,6 +365,8 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
           <PayoutsPanel token={token} />
         ) : tab === "messages" ? (
           <MessagesPanel token={token} />
+        ) : tab === "reviews" ? (
+          <ReviewsPanel token={token} onCount={setReviewCount} />
         ) : tab === "settings" ? (
           <SettingsPanel token={token} me={me} email={email} onSignOut={onSignOut} />
         ) : tab === "team" ? (

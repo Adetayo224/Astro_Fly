@@ -15,12 +15,13 @@ import { Reviews } from "@/components/home/reviews"
 import { Footer } from "@/components/shell/footer"
 import { ButtonLink } from "@/components/ui/button"
 import { getDrones } from "@/lib/server/drones"
+import { getPublicReviews } from "@/lib/server/reviews"
 
 // Use a real GLB model when one has been added to public/models.
 const MODEL_URL = existsSync(path.join(process.cwd(), "public/models/drone.glb")) ? "/models/drone.glb" : undefined
 
 export default async function HomePage() {
-  const drones = await getDrones()
+  const [drones, reviews] = await Promise.all([getDrones(), getPublicReviews()])
   const ordered = [...drones].sort(
     (a, b) => Number(a.status !== "available") - Number(b.status !== "available") || a.sort_order - b.sort_order,
   )
@@ -51,7 +52,7 @@ export default async function HomePage() {
       <EventTypes />
       <Gallery />
       <JoinSection />
-      <Reviews />
+      <Reviews data={reviews} />
       <FAQ />
       <Contact />
       <Footer />

@@ -153,6 +153,15 @@ Astro_Fly does not need to own every drone. People enrol, the team approves them
 Apply `supabase/migrations/20261130000006_astrofly_partners.sql` before using these features (until then the site runs
 as before and the catalogue ignores owners).
 
+## 5c. Reviews
+
+The **Write a Review** button on the home page opens a form (name, email, 1 to 5 stars, message up to 500 characters).
+Reviews are saved in `astrofly_reviews` as **pending**, the team gets an email, and they show on the site only after
+someone approves them in the dashboard **Reviews** tab (Pending, Approved and Rejected, with a count badge). The public
+section shows approved reviews newest first with the first name, stars, message and date, plus the average rating and
+total. Spam protection: a hidden honeypot field and one review per email per day. Row Level Security lets the public
+only insert pending reviews and read approved ones, and column grants hide emails and full names.
+
 ## 6. Payments (bank transfer)
 
 Customers pay by transfer to **Fidelity Bank, 6060500990, Samfred Robotics LTD**, using their booking reference
@@ -265,7 +274,7 @@ Production check locally: `npm run build && npm start`.
 * **Gallery:** photos in `public/gallery/`, listed in `src/lib/gallery.ts`.
 * **Videos:** the "Six moves" section shows two credited YouTube videos by other creators (`FEATURED_VIDEOS` in
   `src/lib/gallery.ts`). Swap the ids for your own showreel when it is ready.
-* **Reviews:** real reviews in `src/lib/reviews.ts`.
+* **Reviews:** written by customers on the site and approved in the dashboard Reviews tab (section 5c).
 * **Drones:** edit the `astrofly_drones` table (status `available` or `coming_soon`).
 
 ## Credits
