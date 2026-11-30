@@ -8,6 +8,8 @@ import { FAQ } from "@/components/home/faq"
 import { Gallery } from "@/components/home/gallery"
 import { Hero } from "@/components/home/hero"
 import { HowItWorks } from "@/components/home/how-it-works"
+import { EarnCta } from "@/components/partners/earn-cta"
+import { JoinSection } from "@/components/partners/join-section"
 import { SectionHeading } from "@/components/home/reveal"
 import { Reviews } from "@/components/home/reviews"
 import { Footer } from "@/components/shell/footer"
@@ -22,16 +24,19 @@ export default async function HomePage() {
   const ordered = [...drones].sort(
     (a, b) => Number(a.status !== "available") - Number(b.status !== "available") || a.sort_order - b.sort_order,
   )
+  const bookable = drones.filter((d) => d.status === "available").length
+  const count = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][bookable] ?? String(bookable)
   return (
     <>
       <Hero modelUrl={MODEL_URL} />
+      <EarnCta />
 
       <section id="drones" className="relative scroll-mt-24 py-20 md:py-28">
         <div className="mx-auto mb-12 flex max-w-7xl flex-col gap-6 px-5 md:mb-16 md:flex-row md:items-end md:justify-between md:px-8">
           <SectionHeading
             eyebrow="The fleet"
             title="Ready to fly for you."
-            body="Two drones are booking now. More are on the way. Tap one that is coming soon and we will email you when it lands."
+            body={`${count} drone ${bookable === 1 ? "model is" : "models are"} booking now. More are on the way. Tap one that is coming soon and we will email you when it lands.`}
           />
           <ButtonLink href="/drones" variant="outline" size="lg" className="self-start md:mr-[108px] md:self-auto">
             All drones <ArrowRight />
@@ -45,6 +50,7 @@ export default async function HomePage() {
       <HowItWorks />
       <EventTypes />
       <Gallery />
+      <JoinSection />
       <Reviews />
       <FAQ />
       <Contact />

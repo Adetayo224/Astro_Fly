@@ -164,3 +164,12 @@ export function sendPilotEmail(booking: Booking) {
     ),
   )
 }
+
+/** Sends one email for the partner network. Returns true when it went out (or was saved in demo mode). */
+export async function sendMail(to: string, subject: string, element: ReactElement, tag: string, replyTo?: string) {
+  const res = await safe(() => send(to, subject, element, tag, replyTo))
+  return Boolean(res && !res.error)
+}
+
+/** Team members who get alerts (same list as new booking alerts). */
+export const teamRecipients = teamAlertRecipients

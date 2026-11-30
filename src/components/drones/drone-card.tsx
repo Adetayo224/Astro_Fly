@@ -36,6 +36,7 @@ export function DroneCard({ drone, priority, className }: { drone: Drone; priori
           alt={drone.name}
           fill
           priority={priority}
+          unoptimized={!drone.image.startsWith("/drones/")}
           sizes="(max-width: 768px) 85vw, 400px"
           className={cn(
             "object-contain p-4 transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:-translate-y-1.5 group-hover:scale-[1.04]",
@@ -50,7 +51,7 @@ export function DroneCard({ drone, priority, className }: { drone: Drone; priori
           ) : (
             <span className="flex items-center gap-1.5 rounded-full bg-signal px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.16em] text-ink uppercase">
               <span className="size-1.5 animate-pulse rounded-full bg-ink" />
-              Available
+              {drone.available_count ? `${drone.available_count} available` : "Available"}
             </span>
           )}
         </div>
@@ -84,6 +85,12 @@ export function DroneCard({ drone, priority, className }: { drone: Drone; priori
                 Coming soon
               </Button>
               <NotifyMe droneSlug={drone.slug} droneName={drone.name} />
+              <Link
+                href={`/join/owner?drone=${drone.slug}`}
+                className="py-1 text-center text-[13px] font-semibold text-signal-ink hover:underline"
+              >
+                Own this drone? Register it
+              </Link>
             </div>
           ) : (
             <Button size="lg" block onClick={() => openBooking(drone.slug)}>

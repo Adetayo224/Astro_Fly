@@ -15,10 +15,13 @@ export function Calendar({
   value,
   onChange,
   invalid,
+  selectedDates,
 }: {
   value?: string
   onChange: (iso: string) => void
   invalid?: boolean
+  /** Several picked days (availability). Tapping a day calls onChange so the parent toggles it. */
+  selectedDates?: string[]
 }) {
   const today = useMemo(() => {
     const t = new Date()
@@ -89,7 +92,7 @@ export function Calendar({
           if (!d) return <span key={`e${i}`} />
           const iso = toISO(d)
           const past = iso < todayISO
-          const selected = iso === value
+          const selected = iso === value || Boolean(selectedDates?.includes(iso))
           const isToday = iso === todayISO
           return (
             <button

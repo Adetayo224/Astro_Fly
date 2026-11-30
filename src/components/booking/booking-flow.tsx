@@ -514,7 +514,7 @@ export function BookingFlow({
                                 )}
                               >
                                 <div className="relative h-16 w-20 shrink-0 rounded-xl bg-gradient-to-b from-fg/[0.06] to-transparent">
-                                  <Image src={d.image} alt="" fill sizes="80px" className="object-contain p-1" />
+                                  <Image src={d.image} alt="" fill sizes="80px" unoptimized={!d.image.startsWith("/drones/")} className="object-contain p-1" />
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="font-heading text-[15px] font-semibold">{d.name}</p>

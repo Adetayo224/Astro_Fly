@@ -9,6 +9,9 @@ import { CheckRow, Field, PasswordInput, TextArea, TextInput } from "@/component
 import { CountUp } from "@/components/home/count-up"
 import { ThemeToggle } from "@/components/shell/theme-toggle"
 import { SettingsPanel } from "./settings-panel"
+import { BookingJobs } from "./booking-jobs"
+import { CataloguePanel, MessagesPanel, PayoutsPanel } from "./network-panels"
+import { ApprovalsPanel, PartnersPanel } from "./partners-panel"
 import { Button } from "@/components/ui/button"
 import { Sheet } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -19,6 +22,20 @@ import { BOOKING_STATUSES, STATUS_LABEL, type Booking, type BookingEvent, type B
 import { cn } from "@/lib/utils"
 
 const MOCK_TOKEN = "mock-admin"
+
+const TABS = ["bookings", "approvals", "owners", "flyers", "catalogue", "payouts", "messages", "team", "settings"] as const
+type Tab = (typeof TABS)[number]
+const TAB_LABEL: Record<Tab, string> = {
+  bookings: "Bookings",
+  approvals: "Approvals",
+  owners: "Drone Owners",
+  flyers: "Flyers",
+  catalogue: "Catalogue",
+  payouts: "Payouts",
+  messages: "Messages",
+  team: "Team",
+  settings: "Settings",
+}
 
 const STATUS_STYLE: Record<BookingStatus, string> = {
   pending: "bg-amber-400/15 text-amber-600 dark:text-amber-300",
@@ -186,9 +203,20 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
   const [q, setQ] = useState("")
   const [selected, setSelected] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [tab, setTab] = useState<"bookings" | "team" | "settings">("bookings")
+  const [tab, setTab] = useState<Tab>("bookings")
+  const [pendingCount, setPendingCount] = useState(0)
   const [me, setMe] = useState<{ email: string; role: "owner" | "admin" } | null>(null)
   const seenIds = useRef<Set<string> | null>(null)
+
+  useEffect(() => {
+    // Email links open /admin?tab=approvals and similar
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null
+    if (t && (TABS as readonly string[]).includes(t)) void Promise.resolve().then(() => setTab(t))
+    fetch("/api/admin/approvals", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setPendingCount(j.owners.length + j.flyers.length + j.drones.length + j.bankRequests.length))
+      .catch(() => {})
+  }, [token])
 
   useEffect(() => {
     fetch("/api/admin/me", { headers: { Authorization: `Bearer ${token}` } })
@@ -275,8 +303,9 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
           <Link href="/" aria-label="Astro_Fly home" className="shrink-0 sm:hidden">
             <LogoMark />
           </Link>
-          <nav className="ml-1 flex rounded-full border border-line bg-surface p-1 md:ml-3" aria-label="Dashboard sections">
-            {(["bookings", "team", "settings"] as const).map((t) => (
+          <nav className="ml-1 min-w-0 flex-1 overflow-x-auto md:ml-3 [&::-webkit-scrollbar]:hidden" aria-label="Dashboard sections">
+            <div className="flex w-max rounded-full border border-line bg-surface p-1">
+            {TABS.map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -289,9 +318,15 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
                 {tab === t && (
                   <motion.span layoutId="admin-tab" className="absolute inset-0 -z-0 rounded-full bg-signal" />
                 )}
-                <span className="relative">{t}</span>
+                <span className="relative whitespace-nowrap">
+                  {TAB_LABEL[t]}
+                  {t === "approvals" && pendingCount > 0 && (
+                    <span className="ml-1.5 inline-grid min-w-5 place-items-center rounded-full bg-amber-400 px-1 font-mono text-[10.5px] text-ink">{pendingCount}</span>
+                  )}
+                </span>
               </button>
             ))}
+            </div>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span className="hidden text-[13px] text-subtle lg:inline">{email}</span>
@@ -309,7 +344,19 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-8 md:px-8">
-        {tab === "settings" ? (
+        {tab === "approvals" ? (
+          <ApprovalsPanel token={token} onCount={setPendingCount} />
+        ) : tab === "owners" ? (
+          <PartnersPanel key="owner" token={token} kind="owner" />
+        ) : tab === "flyers" ? (
+          <PartnersPanel key="flyer" token={token} kind="flyer" />
+        ) : tab === "catalogue" ? (
+          <CataloguePanel token={token} />
+        ) : tab === "payouts" ? (
+          <PayoutsPanel token={token} />
+        ) : tab === "messages" ? (
+          <MessagesPanel token={token} />
+        ) : tab === "settings" ? (
           <SettingsPanel token={token} me={me} email={email} onSignOut={onSignOut} />
         ) : tab === "team" ? (
           <TeamPanel token={token} me={me} />
@@ -668,6 +715,8 @@ function BookingDetail({
               </Button>
             </section>
           )}
+
+          <BookingJobs key={b.id} booking={b} token={token} />
 
           <section className="flex flex-col gap-5 rounded-3xl border border-signal/30 bg-signal/[0.04] p-5">
             <p className="eyebrow">Update</p>

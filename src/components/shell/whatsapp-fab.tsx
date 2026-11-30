@@ -26,7 +26,7 @@ export function WhatsAppFab() {
       whileTap={{ scale: 0.9 }}
       className={
         "group fixed right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_12px_30px_-8px_rgba(37,211,102,.7)] transition-[bottom] md:right-8 md:bottom-8 " +
-        (pathname.startsWith("/admin") ? "bottom-6" : "bottom-[calc(env(safe-area-inset-bottom)+80px)]")
+        (pathname.startsWith("/admin") || pathname.startsWith("/partner") ? "bottom-6" : "bottom-[calc(env(safe-area-inset-bottom)+80px)]")
       }
     >
       <span className="absolute inset-1 animate-ping rounded-full bg-[#25D366]/25 [animation-duration:3s]" />

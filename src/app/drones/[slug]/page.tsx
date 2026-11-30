@@ -91,6 +91,7 @@ async function DroneDetail({ params }: { params: PageProps<"/drones/[slug]">["pa
                 alt={drone.name}
                 fill
                 priority
+                unoptimized={!drone.image.startsWith("/drones/")}
                 sizes="(max-width: 1024px) 100vw, 640px"
                 className={cn("object-contain p-6 md:p-10", soon && "opacity-60 grayscale-[50%]")}
               />
@@ -111,7 +112,8 @@ async function DroneDetail({ params }: { params: PageProps<"/drones/[slug]">["pa
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-signal px-3 py-1 font-mono text-[10.5px] font-semibold tracking-[0.16em] text-ink uppercase">
-                  <span className="size-1.5 animate-pulse rounded-full bg-ink" /> Available to book
+                  <span className="size-1.5 animate-pulse rounded-full bg-ink" />{" "}
+                  {drone.available_count ? `${drone.available_count} available to book` : "Available to book"}
                 </span>
               )}
             </div>
@@ -157,6 +159,12 @@ async function DroneDetail({ params }: { params: PageProps<"/drones/[slug]">["pa
                     Leave your email and we will tell you when the {drone.name} joins the fleet.
                   </p>
                   <NotifyMe droneSlug={drone.slug} droneName={drone.name} />
+                  <Link
+                    href={`/join/owner?drone=${drone.slug}`}
+                    className="mt-4 flex items-center justify-center gap-1.5 border-t border-line pt-4 text-[14px] font-semibold text-signal-ink hover:underline"
+                  >
+                    Own this drone? Register it
+                  </Link>
                 </div>
               ) : (
                 <BookTrigger drone={drone.slug} className={cn(buttonVariants({ size: "xl", block: true }))}>

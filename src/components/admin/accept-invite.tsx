@@ -13,7 +13,8 @@ import { supabaseBrowser } from "@/lib/supabase-browser"
  * Landing page for invite and password reset links. Supabase puts a session in the URL;
  * the person chooses their own password here, then goes to the dashboard.
  */
-export function AcceptInvite() {
+export function AcceptInvite({ audience = "team" }: { audience?: "team" | "partner" }) {
+  const home = audience === "partner" ? "/partner" : "/admin"
   const router = useRouter()
   const [state, setState] = useState<"checking" | "ready" | "expired" | "done">("checking")
   const [email, setEmail] = useState("")
@@ -66,7 +67,7 @@ export function AcceptInvite() {
     setSaving(false)
     if (error) return setError(error.message)
     setState("done")
-    setTimeout(() => router.push("/admin"), 1600)
+    setTimeout(() => router.push(home), 1600)
   }
 
   return (
@@ -88,7 +89,7 @@ export function AcceptInvite() {
             <p className="text-[14px] leading-relaxed text-subtle">
               Links work for one hour and only once. Ask for a fresh one from the sign in page with Forgot password.
             </p>
-            <ButtonLink href="/admin" size="lg" block>
+            <ButtonLink href={home} size="lg" block>
               Go to sign in
             </ButtonLink>
           </div>
@@ -97,7 +98,7 @@ export function AcceptInvite() {
           <form onSubmit={save} className="mt-8 flex flex-col gap-4">
             <h1 className="text-[24px] font-semibold">Choose your password</h1>
             <p className="text-[14px] text-subtle">
-              For <span className="text-fg">{email}</span>. You will use it to sign in to the Astro_Fly dashboard.
+              For <span className="text-fg">{email}</span>. You will use it to sign in to {audience === "partner" ? "your owner and Flyer dashboard" : "the Astro_Fly dashboard"}.
             </p>
             <Field label="New password" htmlFor="np">
               <PasswordInput id="np" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -115,7 +116,7 @@ export function AcceptInvite() {
           <div className="flex flex-col items-center gap-4 py-8 text-center">
             <SuccessCheck size={88} />
             <p className="text-[18px] font-semibold">Password saved</p>
-            <p className="text-[13.5px] text-subtle">Taking you to the dashboard</p>
+            <p className="text-[13.5px] text-subtle">Taking you to your dashboard</p>
           </div>
         )}
       </motion.div>

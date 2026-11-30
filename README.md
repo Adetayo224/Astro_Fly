@@ -51,6 +51,7 @@ All keys live in `.env.local`, which is never committed. `.env.example` lists ev
 | `ADMIN_EMAILS` | Optional, comma separated | Extra owners outside the team table |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | `npx web-push generate-vapid-keys` | Phone and computer alerts for the team |
 | `NEXT_PUBLIC_MODEL_CREDIT` | Author line for a CC BY 3D model | Footer credit |
+| `CRON_SECRET` | Any long random string (`openssl rand -hex 32`) | Protects the daily job reminder (section 5b) |
 
 ---
 
@@ -60,9 +61,12 @@ The app uses the **Samfred Robotics Website** Supabase project, which other Samf
 Astro_Fly object is prefixed and nothing else in the project is touched:
 
 * Tables: `astrofly_drones`, `astrofly_bookings`, `astrofly_booking_events`, `astrofly_notify_me`, `astrofly_team`,
-  `astrofly_settings` (prices), `astrofly_push_subscriptions` (alert devices)
-* Functions: `astrofly_is_team()`, `astrofly_touch_updated_at()`
-* Storage bucket: `astrofly-flyers` (private, no longer used)
+  `astrofly_settings` (prices), `astrofly_push_subscriptions` (alert devices), and for owners and Flyers:
+  `astrofly_partners`, `astrofly_partner_drones`, `astrofly_bank_requests`, `astrofly_assignments`, `astrofly_payouts`,
+  `astrofly_messages`
+* Functions: `astrofly_is_team()`, `astrofly_touch_updated_at()`, `astrofly_my_partner_ids()`
+* Storage buckets: `astrofly-partners` (private: IDs, licences, passport and drone photos, 5 MB, images and PDF),
+  `astrofly-catalogue` (public: photos of drones added to the catalogue), `astrofly-flyers` (private, no longer used)
 
 The migrations in `supabase/migrations/` have already been applied to that project. To set up a fresh project,
 run them in order in the SQL editor (or `npx supabase db push`).
@@ -113,6 +117,41 @@ In step 3 of the booking, customers answer **Do you have your own drone pilot?**
 Bookings that need a pilot show a **Needs pilot** tag in the dashboard. Open the booking, fill in **Match a pilot**
 (name and phone) and save. The customer gets a "Meet your pilot" email with a WhatsApp button, and the pilot shows
 on their My Bookings page.
+
+## 5b. Drone owners and Flyers
+
+Astro_Fly does not need to own every drone. People enrol, the team approves them, and the team assigns them to bookings.
+
+* **Enrolment:** `/join` explains how it works and how people get paid (with the owner and Flyer terms).
+  `/join/owner` (Become a Drone Owner) and `/join/flyer` (Become a Flyer) are the forms. Phones must be Nigerian numbers,
+  account numbers 10 digits, uploads images or PDF up to 5 MB. Files go straight from the phone to the private
+  `astrofly-partners` bucket through one time upload links. Everyone starts as **Pending**; the person and the team get
+  an email.
+* **Approval:** dashboard tabs **Approvals**, **Drone Owners** and **Flyers**. Open a person to see their documents and
+  drone photos (short lived private links), then Approve or Reject (with a reason they receive by email). Approving
+  emails them a branded link to set their password. You can also suspend, reactivate, remove (keeps history), edit,
+  resend the sign in link, email them, or delete them with all their files.
+* **Their dashboard:** `/partner`. Owners and Flyers see their status, accept or decline jobs, set days they are not
+  free, see payouts and edit their details. Owners add drones (reviewed in Approvals) and switch each one Available or
+  Unavailable. Bank changes are only requests until the team approves them in Approvals.
+* **Catalogue:** each model shows "N available" = drones we own (the **Ours** count in the Catalogue tab; Mini 4K and
+  Lito 1 start at 1) plus approved owner drones marked Available and not on a day off. With none it shows Coming soon.
+  "Others" drones are flagged in the Catalogue tab: **Add to catalogue** creates the model (name, photo, specs) and links
+  it to that owner, or **Same as a listed model** links it to an existing one.
+* **Jobs:** open a booking, section **Owners and Flyers**. People in the booking's state are listed first, with warnings
+  for days off and other jobs that day. Assigning emails them; they accept or decline in their dashboard and the team is
+  emailed. When a Flyer accepts a booking that needs a pilot, they become the customer's pilot and the customer gets the
+  "Meet your pilot" email. Mark a job completed and record the payout (amount, date, reference) in one step; the person
+  gets an email and it shows in their payment history. The **Payouts** tab lists all payouts and completed jobs not paid.
+* **Reminders:** Vercel Cron calls `/api/cron/reminders` every day at 09:00 Lagos time (`vercel.json`) and emails
+  everyone with a job the next day. Set `CRON_SECRET` in Vercel.
+* **Messages:** the **Messages** tab emails one person, all owners, all Flyers, everyone in a state, or everyone, and
+  keeps a log.
+* **Privacy:** documents and bank details are only shown to the team and the person. Lists show only the last 4 digits
+  of account numbers. Partners never see customer payment details, and see the customer's phone only after accepting.
+
+Apply `supabase/migrations/20261130000006_astrofly_partners.sql` before using these features (until then the site runs
+as before and the catalogue ignores owners).
 
 ## 6. Payments (bank transfer)
 

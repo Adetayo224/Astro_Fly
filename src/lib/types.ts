@@ -19,6 +19,10 @@ export interface Drone {
   sensing: string
   best_for: string[]
   sort_order: number
+  /** Drones Astro_Fly owns itself */
+  fleet_count?: number
+  /** Fleet plus approved owner drones marked available today. Undefined when the partner tables are not set up. */
+  available_count?: number
 }
 
 export const BOOKING_STATUSES = ["pending", "confirmed", "paid", "completed", "cancelled"] as const

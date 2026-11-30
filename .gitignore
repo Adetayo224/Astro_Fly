@@ -43,3 +43,9 @@ next-env.d.ts
 # mock mode email previews
 .mock_emails/
 !.env.example
+
+# demo mode uploads (IDs and photos)
+.mock_uploads/
+
+# Supabase CLI cache
+supabase/.temp/

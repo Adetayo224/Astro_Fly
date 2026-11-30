@@ -36,6 +36,14 @@ export function TabIcon({ name, active }: { name: string; active: boolean }) {
           <path d="M8 3v4M16 3v4M4 10h16M8.5 14.5l2 2 4-4" />
         </svg>
       )
+    case "join":
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="8" r="3.2" />
+          <path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+          <path d="M18 8v6M15 11h6" />
+        </svg>
+      )
     default:
       return (
         <svg {...common}>
