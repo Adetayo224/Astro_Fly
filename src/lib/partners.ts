@@ -395,4 +395,7 @@ export type PartnerListItem = Omit<Partner, "account_number"> & {
   account_masked: string
   drones_count: number
   jobs_count: number
+  /** Average customer stars for Flyers and editors */
+  rating_avg?: number
+  rating_count?: number
 }

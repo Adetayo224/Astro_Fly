@@ -49,6 +49,7 @@ interface Me {
   payouts: (Payout & { booking_reference: string })[]
   bankRequests: BankRequest[]
   passport: Record<string, string | null>
+  ratings?: Record<string, { average: number; count: number } | null>
 }
 
 const JOB_STYLE: Record<AssignmentStatus, string> = {
@@ -432,6 +433,10 @@ function Overview({ me, api, reload, goTo }: PanelProps & { goTo: (t: Tab) => vo
           ["Need your reply", String(waiting.length), "jobs" as Tab],
           ["Upcoming jobs", String(upcoming.length), "jobs" as Tab],
           ["Paid to date", formatNaira(paid), "payments" as Tab],
+          ...(() => {
+            const r = me.partners.map((p) => me.ratings?.[p.id]).find(Boolean)
+            return r ? [["Customer rating", `★ ${r.average} (${r.count})`, "jobs" as Tab]] : []
+          })(),
           ...(me.drones.length ? [["Drones available", `${freeDrones} of ${me.drones.length}`, "drones" as Tab]] : [["Days off set", String(me.partners[0].unavailable_dates.length), "dates" as Tab]]),
         ].map(([k, v, t]) => (
           <button key={k} onClick={() => goTo(t as Tab)} className="rounded-3xl border border-line bg-surface p-4 text-left transition hover:border-signal/40 active:scale-[0.98]">

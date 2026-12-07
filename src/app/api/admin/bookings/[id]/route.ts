@@ -5,13 +5,14 @@ import { requireAdmin } from "@/lib/server/admin-auth"
 import { addNote, getBookingById, listEvents, updateBooking } from "@/lib/server/bookings"
 import { sendPilotEmail, sendStatusEmail } from "@/lib/server/email"
 import { autoOfferEditing } from "@/lib/server/partners"
+import { bookingRating } from "@/lib/server/ratings"
 
 export async function GET(req: Request, ctx: RouteContext<"/api/admin/bookings/[id]">) {
   if (!(await requireAdmin(req))) return NextResponse.json({ error: "Unauthorised" }, { status: 401 })
   const { id } = await ctx.params
   const booking = await getBookingById(id)
   if (!booking) return NextResponse.json({ error: "Not found" }, { status: 404 })
-  return NextResponse.json({ booking, events: await listEvents(id) })
+  return NextResponse.json({ booking, events: await listEvents(id), rating: await bookingRating(id) })
 }
 
 const patchSchema = z.object({

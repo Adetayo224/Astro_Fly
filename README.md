@@ -190,7 +190,22 @@ For jobs agreed in person (for example at a hotel, resort or recreation centre) 
   booking** cancels it with your reason by email.
 * Record their transfer as usual. Once paid, send the drone team; editors are offered the job when it is confirmed.
 
-## 5e. Reviews
+## 5e. Ratings after a completed booking
+
+When a booking is **completed** (for example when the editor delivers the video), My Bookings shows a **How did we do?**
+card, and the completed and edited video emails have a **Rate your experience** button that opens it.
+
+* Customers tap 1 to 5 stars, with no numbers to type, for the Astro_Fly website and app, their Flyer, and their editor.
+  The Flyer and editor rows only show when someone filled that role (from accepted or completed jobs, or the pilot and
+  editor names on the booking). Then they can write a review (optional).
+* One rating per booking, checked against the booking email and reference. Saved in `astrofly_booking_ratings`.
+* The team gets an email with the stars. The booking in the dashboard shows a **Customer rating** card.
+* A written review also goes to the **Reviews** tab as pending (with the website stars), so you can approve it for the
+  home page as usual.
+* Flyer and editor averages show in the Flyers and Editors lists, on each person's details, and on their own dashboard
+  overview.
+
+## 5f. Reviews
 
 The **Write a Review** button on the home page opens a form (name, email, 1 to 5 stars, message up to 500 characters).
 Reviews are saved in `astrofly_reviews` as **pending**, the team gets an email, and they show on the site only after

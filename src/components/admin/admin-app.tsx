@@ -18,6 +18,8 @@ import { Sheet } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { deliverableLabels, formatDateTime, formatEventDate, formatTime } from "@/lib/format"
 import { formatNaira } from "@/lib/site"
+import type { BookingRating } from "@/lib/reviews"
+import { Stars } from "@/components/reviews/stars"
 import { supabaseBrowser, supabaseConfigured } from "@/lib/supabase-browser"
 import { BOOKING_STATUSES, STATUS_LABEL, type Booking, type BookingEvent, type BookingStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -503,7 +505,7 @@ function BookingDetail({
   onClose: () => void
   onUpdated: (b: Booking) => void
 }) {
-  const [data, setData] = useState<{ booking: Booking; events: BookingEvent[] } | null>(null)
+  const [data, setData] = useState<{ booking: Booking; events: BookingEvent[]; rating?: BookingRating | null } | null>(null)
   const [pilotName, setPilotName] = useState("")
   const [pilotPhone, setPilotPhone] = useState("")
   const [matching, setMatching] = useState(false)
@@ -812,6 +814,26 @@ function BookingDetail({
                 {matching && <Loader2 className="animate-spin" />}
                 {b.pilot_name ? "Update pilot and tell the customer" : "Save and introduce the pilot"}
               </Button>
+            </section>
+          )}
+
+          {data?.rating && (
+            <section className="flex flex-col gap-3 rounded-3xl border border-signal/30 bg-signal/[0.04] p-5">
+              <p className="eyebrow">Customer rating</p>
+              {(
+                [
+                  ["Website and app", data.rating.site_rating],
+                  ...(data.rating.flyer_rating ? [[`Flyer: ${data.rating.flyer_name ?? ""}`, data.rating.flyer_rating]] : []),
+                  ...(data.rating.editor_rating ? [[`Editor: ${data.rating.editor_name ?? ""}`, data.rating.editor_rating]] : []),
+                ] as [string, number][]
+              ).map(([k, n]) => (
+                <div key={k} className="flex items-center justify-between gap-3 text-[14px]">
+                  <span className="text-subtle">{k}</span>
+                  <Stars value={n} />
+                </div>
+              ))}
+              {data.rating.message && <p className="text-[14px] leading-relaxed">&ldquo;{data.rating.message}&rdquo;</p>}
+              <p className="text-[12px] text-subtle">Rated {formatDateTime(data.rating.created_at)}</p>
             </section>
           )}
 

@@ -43,3 +43,45 @@ export interface AdminReview extends PublicReview {
 export function formatReviewDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 }
+
+// Ratings after a completed booking -----------------------------------------------------------
+
+const star = (msg: string) => z.number({ message: msg }).int().min(1, msg).max(5)
+
+export const ratingSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  reference: z.string().trim().toUpperCase().regex(/^AF\d{4}[A-Z0-9]{4}$/),
+  site_rating: star("Rate the website and app"),
+  flyer_rating: star("Rate your Flyer").optional(),
+  editor_rating: star("Rate your editor").optional(),
+  message: z.string().trim().max(REVIEW_MAX, `Keep it to ${REVIEW_MAX} characters`).optional(),
+})
+export type RatingInput = z.input<typeof ratingSchema>
+
+export interface BookingRating {
+  id: string
+  booking_id: string
+  site_rating: number
+  flyer_rating: number | null
+  flyer_partner_id: string | null
+  flyer_name: string | null
+  editor_rating: number | null
+  editor_partner_id: string | null
+  editor_name: string | null
+  message: string | null
+  review_id: string | null
+  created_at: string
+}
+
+/** Who the customer can rate on a completed booking, and their rating if already given */
+export interface RatingState {
+  can_rate: boolean
+  flyer_name: string | null
+  editor_name: string | null
+  rating: Pick<BookingRating, "site_rating" | "flyer_rating" | "editor_rating" | "message" | "created_at"> | null
+}
+
+export interface RatingSummary {
+  average: number
+  count: number
+}

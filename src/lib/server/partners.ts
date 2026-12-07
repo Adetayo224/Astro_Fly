@@ -43,6 +43,7 @@ import { addCatalogueDrone, getCatalogueFresh, refreshCatalogue } from "./drones
 import { sendMail, sendPilotEmail, teamRecipients } from "./email"
 import { listFolder, publishToCatalogue, removeFolder, signedViewUrls } from "./files"
 import { createPasswordLink, ownsPartner, type PartnerSession } from "./partner-auth"
+import { partnerRatings } from "./ratings"
 import { get, insert, list, PT, remove, update } from "./store"
 
 /** Errors whose message is safe and useful to show the person. */
@@ -286,12 +287,17 @@ function toListItem(p: Partner, drones: PartnerDrone[], jobs: Assignment[]): Par
 }
 
 export async function listPartnersForAdmin(kind?: PartnerKind): Promise<PartnerListItem[]> {
-  const [partners, drones, jobs] = await Promise.all([
+  const [partners, drones, jobs, ratings] = await Promise.all([
     list<Partner>(PT.partners, { eq: kind ? { kind } : {}, order: { column: "created_at", ascending: false } }),
     list<PartnerDrone>(PT.partnerDrones),
     list<Assignment>(PT.assignments),
+    partnerRatings(),
   ])
-  return partners.map((p) => toListItem(p, drones, jobs))
+  return partners.map((p) => ({
+    ...toListItem(p, drones, jobs),
+    rating_avg: ratings.get(p.id)?.average,
+    rating_count: ratings.get(p.id)?.count,
+  }))
 }
 
 export async function partnerDetail(id: string) {
@@ -318,6 +324,7 @@ export async function partnerDetail(id: string) {
     }),
     payouts,
     files,
+    rating: (await partnerRatings()).get(id) ?? null,
   }
 }
 
@@ -1136,6 +1143,10 @@ export async function partnerDashboard(s: PartnerSession) {
     })),
     bankRequests: bankRequests.map((r) => ({ ...r, account_number: maskAccount(r.account_number) })),
     passport: Object.fromEntries(s.partners.map((p) => [p.id, p.passport_path ? files[p.passport_path] ?? null : null])),
+    ratings: await (async () => {
+      const all = await partnerRatings()
+      return Object.fromEntries(s.partners.map((p) => [p.id, all.get(p.id) ?? null]))
+    })(),
   }
 }
 

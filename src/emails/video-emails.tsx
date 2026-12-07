@@ -56,6 +56,8 @@ export function EditedVideoCustomerEmail({ booking, siteUrl }: { booking: Bookin
         </P>
       ) : null}
       <RefBadge reference={booking.reference} />
+      <P>How did we do? Tap a few stars to rate the website, your Flyer and your editor. It takes a few seconds.</P>
+      <GreenButton href={`${siteUrl}/bookings?ref=${booking.reference}#rate`}>Rate your experience</GreenButton>
       <P>
         <span style={{ fontSize: 13 }}>Please download your files soon. Shared links may not stay online forever.</span>
       </P>

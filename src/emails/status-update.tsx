@@ -61,7 +61,14 @@ export default function StatusUpdateEmail({
       {balance && booking.status !== "cancelled" && booking.status !== "completed" ? (
         <BankDetails reference={booking.reference} amount={`NGN ${balance.toLocaleString("en-NG")}`} />
       ) : null}
-      <GreenButton href={`${siteUrl}/bookings?ref=${booking.reference}`}>View your booking</GreenButton>
+      {booking.status === "completed" ? (
+        <>
+          <P>How did we do? Tap a few stars to rate us and the people who worked on your shoot.</P>
+          <GreenButton href={`${siteUrl}/bookings?ref=${booking.reference}#rate`}>Rate your experience</GreenButton>
+        </>
+      ) : (
+        <GreenButton href={`${siteUrl}/bookings?ref=${booking.reference}`}>View your booking</GreenButton>
+      )}
     </EmailLayout>
   )
 }

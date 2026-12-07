@@ -16,6 +16,7 @@ export const PT = {
   payouts: "astrofly_payouts",
   messages: "astrofly_messages",
   reviews: "astrofly_reviews",
+  ratings: "astrofly_booking_ratings",
 } as const
 type Table = (typeof PT)[keyof typeof PT]
 

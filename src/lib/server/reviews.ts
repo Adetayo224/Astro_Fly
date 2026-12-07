@@ -39,12 +39,16 @@ export async function getPublicReviews(): Promise<ReviewSummary> {
 
 const refresh = () => revalidateTag("reviews", { expire: 0 })
 
-export async function submitReview(input: { name: string; email: string; rating: number; message: string }) {
+export async function submitReview(
+  input: { name: string; email: string; rating: number; message: string },
+  opts: { alert?: boolean } = {},
+): Promise<string | null> {
   const today = lagosToday()
   const already = await list<AdminReview>(PT.reviews, { eq: { email: input.email, review_day: today }, limit: 1 })
   if (already.length) throw new UserError("You already sent a review today. Thank you, we have it.")
+  let id: string | null = null
   try {
-    await insert(PT.reviews, {
+    const row = await insert<{ id: string }>(PT.reviews, {
       name: input.name,
       email: input.email,
       rating: input.rating,
@@ -56,10 +60,13 @@ export async function submitReview(input: { name: string; email: string; rating:
       // The database fills first_name itself; the local demo store needs it set here
       ...(supabaseAdmin() ? {} : { first_name: input.name.trim().split(/\s+/)[0] }),
     })
+    id = row.id
   } catch (e) {
     if (e instanceof Error && e.message === "duplicate") throw new UserError("You already sent a review today. Thank you, we have it.")
     throw e
   }
+  // Ratings send their own team email
+  if (opts.alert === false) return id
   const stars = "★".repeat(input.rating) + "☆".repeat(5 - input.rating)
   const team = await teamRecipients()
   await Promise.all(
@@ -83,6 +90,7 @@ export async function submitReview(input: { name: string; email: string; rating:
       ),
     ),
   )
+  return id
 }
 
 export function listReviews() {

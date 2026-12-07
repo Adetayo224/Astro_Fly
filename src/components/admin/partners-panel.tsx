@@ -75,6 +75,7 @@ export function PartnerRow({ p, onOpen }: { p: PartnerListItem; onOpen: () => vo
       <span className="col-span-3 col-start-2 font-mono text-[12px] text-subtle md:col-span-1 md:col-start-auto">
         {p.bank_name.split(" (")[0]} {p.account_masked}
         {p.kind === "owner" ? ` · ${p.drones_count} drone${p.drones_count === 1 ? "" : "s"}` : ""} · {p.jobs_count} job{p.jobs_count === 1 ? "" : "s"}
+        {p.rating_count ? ` · ★ ${p.rating_avg} (${p.rating_count})` : ""}
       </span>
     </button>
   )
@@ -181,6 +182,7 @@ interface Detail {
   assignments: (Assignment & { booking_reference: string; event_date: string; event_type: string })[]
   payouts: Payout[]
   files: Record<string, string>
+  rating?: { average: number; count: number } | null
 }
 
 function Doc({ label, url, path }: { label: string; url?: string; path: string | null }) {
@@ -402,6 +404,9 @@ export function PartnerDetail({ id, api, onClose, onChanged }: { id: string | nu
                 ["Account name", p.account_name],
                 ...(p.note ? [["Their note", p.note]] : []),
                 ...(p.unavailable_dates.length ? [["Not free on", p.unavailable_dates.map((d) => formatEventDate(d, { short: true })).join(", ")]] : []),
+                ...(p.kind !== "owner"
+                  ? [["Customer rating", data.rating ? `★ ${data.rating.average} of 5 from ${data.rating.count} rating${data.rating.count === 1 ? "" : "s"}` : "No ratings yet"]]
+                  : []),
                 ["Applied", formatDateTime(p.created_at)],
                 ...(p.admin_note ? [["Team note", p.admin_note]] : []),
               ] as [string, string][]

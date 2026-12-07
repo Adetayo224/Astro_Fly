@@ -11,6 +11,11 @@ import { formatNaira, whatsappLink } from "@/lib/site"
 import { STATUS_LABEL, type Booking, type BookingEvent } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { StatusTimeline } from "./status-timeline"
+import { Stars } from "@/components/reviews/stars"
+import { StarPicker } from "@/components/reviews/star-picker"
+import { TextArea } from "@/components/booking/fields"
+import { REVIEW_MAX, type RatingState } from "@/lib/reviews"
+import { toast } from "sonner"
 import { BankDetailsCard } from "@/components/booking/bank-details"
 import { useBooking } from "@/components/booking/booking-provider"
 
@@ -24,7 +29,7 @@ export function BookingLookup() {
   const [reference, setReference] = useState(params.get("ref") ?? "")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
-  const [result, setResult] = useState<{ booking: PublicBooking; events: BookingEvent[] } | null>(null)
+  const [result, setResult] = useState<{ booking: PublicBooking; events: BookingEvent[]; rating?: RatingState } | null>(null)
   const auto = useRef(false)
 
   const lookup = async (em = email, ref = reference) => {
@@ -39,6 +44,10 @@ export function BookingLookup() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
       setResult(json)
+      // Links from the completed email open the rating card
+      if (window.location.hash === "#rate" && json.rating?.can_rate) {
+        window.setTimeout(() => document.getElementById("rate")?.scrollIntoView({ behavior: "smooth", block: "start" }), 600)
+      }
       try {
         localStorage.setItem(STORE, JSON.stringify({ email: em, reference: json.booking.reference }))
       } catch {}
@@ -262,6 +271,15 @@ export function BookingLookup() {
                 />
               )}
 
+              {result?.rating && (result.rating.can_rate || result.rating.rating) && (
+                <RateBooking
+                  email={b.email}
+                  reference={b.reference}
+                  state={result.rating}
+                  onDone={(rating) => setResult((r) => (r ? { ...r, rating } : r))}
+                />
+              )}
+
               <a
                 href={whatsappLink(`Hello Astro_Fly, I have a question about my booking ${b.reference}.`)}
                 target="_blank"
@@ -360,6 +378,126 @@ function VideoProgress({ booking: b }: { booking: PublicBooking }) {
           </li>
         ))}
       </ol>
+    </div>
+  )
+}
+
+/** After a completed booking: stars for the website or app, the Flyer and the editor, then an optional review. */
+function RateBooking({
+  email,
+  reference,
+  state,
+  onDone,
+}: {
+  email: string
+  reference: string
+  state: RatingState
+  onDone: (s: RatingState) => void
+}) {
+  const [v, setV] = useState({ site_rating: 0, flyer_rating: 0, editor_rating: 0, message: "" })
+  const [missing, setMissing] = useState<string[]>([])
+  const [sending, setSending] = useState(false)
+
+  const rows = [
+    { key: "site_rating" as const, label: "The Astro_Fly website and app", hint: "Booking, tracking and getting your videos" },
+    ...(state.flyer_name ? [{ key: "flyer_rating" as const, label: `${state.flyer_name}, your Flyer`, hint: "The drone pilot at your event" }] : []),
+    ...(state.editor_name ? [{ key: "editor_rating" as const, label: `${state.editor_name}, your editor`, hint: "The person who edited your video" }] : []),
+  ]
+
+  if (state.rating) {
+    const r = state.rating
+    return (
+      <div className="rounded-[28px] border border-signal/30 bg-signal/[0.05] p-6">
+        <p className="eyebrow">Your rating</p>
+        <p className="mt-2 text-[17px] font-semibold">Thank you for rating us</p>
+        <dl className="mt-4 grid gap-2.5 text-[14px]">
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-subtle">Website and app</dt>
+            <dd><Stars value={r.site_rating} /></dd>
+          </div>
+          {r.flyer_rating ? (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-subtle">Your Flyer</dt>
+              <dd><Stars value={r.flyer_rating} /></dd>
+            </div>
+          ) : null}
+          {r.editor_rating ? (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-subtle">Your editor</dt>
+              <dd><Stars value={r.editor_rating} /></dd>
+            </div>
+          ) : null}
+        </dl>
+        {r.message && <p className="mt-4 text-[14px] leading-relaxed text-subtle">&ldquo;{r.message}&rdquo;</p>}
+      </div>
+    )
+  }
+
+  const submit = async () => {
+    const gaps = rows.filter((x) => !v[x.key]).map((x) => x.key)
+    setMissing(gaps)
+    if (gaps.length) return toast.error("Tap the stars on each line")
+    setSending(true)
+    try {
+      const res = await fetch("/api/bookings/rate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          reference,
+          site_rating: v.site_rating,
+          flyer_rating: state.flyer_name ? v.flyer_rating : undefined,
+          editor_rating: state.editor_name ? v.editor_rating : undefined,
+          message: v.message.trim() || undefined,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error || "Could not send your rating")
+      toast.success("Thank you for rating us")
+      if (json.rating) onDone(json.rating)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send your rating")
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div id="rate" className="scroll-mt-28 rounded-[28px] border border-signal/30 bg-signal/[0.05] p-6">
+      <p className="eyebrow">Your project is done</p>
+      <h3 className="mt-2 text-[20px] font-semibold">How did we do?</h3>
+      <p className="mt-1 text-[13.5px] text-subtle">Tap the stars. It takes a few seconds.</p>
+      <div className="mt-5 flex flex-col gap-5">
+        {rows.map((row) => (
+          <div key={row.key}>
+            <p className="text-[14.5px] font-semibold">{row.label}</p>
+            <p className="mb-1.5 text-[12.5px] text-subtle">{row.hint}</p>
+            <StarPicker
+              label={row.label}
+              value={v[row.key]}
+              invalid={missing.includes(row.key)}
+              onChange={(n) => (setV((x) => ({ ...x, [row.key]: n })), setMissing((m) => m.filter((k) => k !== row.key)))}
+            />
+          </div>
+        ))}
+        <div>
+          <label htmlFor="rate-msg" className="text-[14.5px] font-semibold">
+            Write a review <span className="font-normal text-subtle">(optional)</span>
+          </label>
+          <TextArea
+            id="rate-msg"
+            className="mt-2 min-h-24"
+            maxLength={REVIEW_MAX}
+            placeholder="Tell others how your shoot went"
+            value={v.message}
+            onChange={(e) => setV((x) => ({ ...x, message: e.target.value }))}
+          />
+          <p className="mt-1 text-[12px] text-subtle">Reviews may show on our website after our team approves them, with your first name only.</p>
+        </div>
+        <Button size="lg" block onClick={submit} disabled={sending}>
+          {sending && <Loader2 className="animate-spin" />} Send my rating
+        </Button>
+      </div>
     </div>
   )
 }
