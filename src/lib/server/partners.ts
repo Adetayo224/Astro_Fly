@@ -12,14 +12,17 @@ import {
   TeamNoticeEmail,
   type JobEmailInfo,
 } from "@/emails/partner-emails"
+import { EditedVideoCustomerEmail, RawFootageCustomerEmail, RawFootageEditorEmail, VideoTeamEmail } from "@/emails/video-emails"
 import {
   displayPhone,
   KIND_LABEL,
+  KIND_PHRASE,
   maskAccount,
   OTHER,
   type Assignment,
   type BankRequest,
   type droneEntrySchema,
+  type editorEnrollSchema,
   type flyerEnrollSchema,
   type MessageAudience,
   type MessageLog,
@@ -95,7 +98,7 @@ async function assertNoLiveApplication(kind: PartnerKind, email: string) {
   if (!row) return
   if (row.status === "pending") throw new UserError("We already have your application with this email. We will email you once it is reviewed.")
   if (row.status === "approved")
-    throw new UserError(`You are already an Astro_Fly ${kind === "owner" ? "drone owner" : "Flyer"}. Sign in to your dashboard instead.`)
+    throw new UserError(`You are already with Astro_Fly as ${KIND_PHRASE[kind]}. Sign in to your dashboard instead.`)
   throw new UserError("Your account is on hold. Please contact us on WhatsApp so we can help.")
 }
 
@@ -115,7 +118,10 @@ async function assertCatalogueSlug(slug: string) {
   if (!names.has(slug)) throw new UserError("Choose a drone model from the list, or pick Others.")
 }
 
-function baseRow(input: z.output<typeof ownerEnrollSchema> | z.output<typeof flyerEnrollSchema>, kind: PartnerKind) {
+function baseRow(
+  input: z.output<typeof ownerEnrollSchema> | z.output<typeof flyerEnrollSchema> | z.output<typeof editorEnrollSchema>,
+  kind: PartnerKind,
+) {
   return {
     id: input.enrollment_id,
     kind,
@@ -134,6 +140,7 @@ function baseRow(input: z.output<typeof ownerEnrollSchema> | z.output<typeof fly
     years_experience: null as number | null,
     drones_can_fly: [] as string[],
     other_drones: null as string | null,
+    editing_tools: [] as string[],
     id_front_path: null as string | null,
     id_back_path: null as string | null,
     licence_path: null as string | null,
@@ -237,6 +244,35 @@ export async function enrollFlyer(input: z.output<typeof flyerEnrollSchema>) {
   return partner
 }
 
+export async function enrollEditor(input: z.output<typeof editorEnrollSchema>) {
+  await assertNoLiveApplication("editor", input.email)
+  await assertFreshEnrollment(input.enrollment_id)
+  await assertUploaded(input.enrollment_id, [input.id_front_path, input.id_back_path, input.passport_path])
+  const tools = [
+    ...input.editing_tools.filter((t) => t !== OTHER),
+    ...(input.editing_tools.includes(OTHER) && input.other_tools ? [input.other_tools] : []),
+  ]
+  const partner = await insertPartner({
+    ...baseRow(input, "editor"),
+    years_experience: input.years_experience,
+    editing_tools: tools,
+    id_front_path: input.id_front_path,
+    id_back_path: input.id_back_path,
+    passport_path: input.passport_path,
+    portfolio_url: input.portfolio_url,
+  })
+  await sendEnrollmentEmails(partner, [
+    ["Name", partner.full_name],
+    ["Email", partner.email],
+    ["Phone", displayPhone(partner.phone)],
+    ["Location", `${partner.city}, ${partner.state}`],
+    ["Experience", `${input.years_experience} years`],
+    ["Edits with", tools.join(", ")],
+    ["Past work", input.portfolio_url],
+  ])
+  return partner
+}
+
 // Admin: lists and details ---------------------------------------------------------------------
 
 function toListItem(p: Partner, drones: PartnerDrone[], jobs: Assignment[]): PartnerListItem {
@@ -297,7 +333,7 @@ async function sendApprovalEmail(p: Partner, origin?: string) {
   const { link, userId, existingAccount } = await createPasswordLink(p.email, origin)
   const sent = await sendMail(
     p.email,
-    `You are now an Astro_Fly ${p.kind === "owner" ? "drone owner" : "Flyer"}`,
+    `You are now an Astro_Fly ${p.kind === "owner" ? "drone owner" : p.kind === "flyer" ? "Flyer" : "editor"}`,
     PartnerApprovedEmail({ name: p.full_name, kind: p.kind, link, existingAccount, siteUrl: site.url }),
     "partner-approved",
   )
@@ -386,6 +422,7 @@ export async function pendingApprovals() {
   return {
     owners: partners.filter((p) => p.kind === "owner" && p.status === "pending").map((p) => toListItem(p, allDrones, jobs)),
     flyers: partners.filter((p) => p.kind === "flyer" && p.status === "pending").map((p) => toListItem(p, allDrones, jobs)),
+    editors: partners.filter((p) => p.kind === "editor" && p.status === "pending").map((p) => toListItem(p, allDrones, jobs)),
     drones: newDrones.map((d) => ({
       ...d,
       label: droneLabel(d, names),
@@ -626,9 +663,151 @@ export async function bookingJobs(bookingId: string) {
       ),
     flyers: partners
       .filter((p) => p.kind === "flyer")
-      .map((p) => ({ ...cand(p), can_fly_booked_drone: p.drones_can_fly.includes(booking.drone_slug) }))
+      .map((p) => ({ ...cand(p), can_fly_booked_drone: Boolean(booking.drone_slug && p.drones_can_fly.includes(booking.drone_slug)) }))
+      .sort(sortCand),
+    editors: partners
+      .filter((p) => p.kind === "editor")
+      // Editors work after the shoot, so the event day does not block them
+      .map((p) => ({ ...cand(p), unavailable: false, busy: false }))
       .sort(sortCand),
   }
+}
+
+// Editing jobs ----------------------------------------------------------------------------------
+
+const OPEN = ["assigned", "accepted"] as const
+
+/**
+ * Sends an editing job to every approved editor in the booking's state (or every editor when the state has none).
+ * The first to accept gets it; the other offers close. Skips people already offered this booking.
+ */
+export async function offerEditingJob(bookingId: string, by: string) {
+  const booking = await getBookingById(bookingId)
+  if (!booking) throw new UserError("Booking not found")
+  if (booking.status === "cancelled") throw new UserError("This booking is cancelled")
+  const existing = await list<Assignment>(PT.assignments, { eq: { booking_id: bookingId, role: "editor" } })
+  if (existing.some((a) => a.status === "accepted" || a.status === "completed")) {
+    throw new UserError("An editor has already accepted this job")
+  }
+  const editors = await list<Partner>(PT.partners, { eq: { kind: "editor", status: "approved" } })
+  const local = editors.filter((p) => p.state === booking.state)
+  const already = new Set(existing.map((a) => a.partner_id))
+  const targets = (local.length ? local : editors).filter((p) => !already.has(p.id))
+  if (!targets.length) {
+    if (!editors.length) throw new UserError("There are no approved editors yet. Approve one in the Editors tab first.")
+    return { offered: 0, emailed: 0, local: local.length > 0 }
+  }
+  let emailed = 0
+  for (const p of targets) {
+    await insert<Assignment>(PT.assignments, {
+      booking_id: booking.id,
+      partner_id: p.id,
+      role: "editor",
+      partner_drone_id: null,
+      status: "assigned",
+      fee: null,
+      decline_reason: null,
+      assigned_by: by,
+      responded_at: null,
+      completed_at: null,
+      reminder_sent_at: null,
+    })
+    const ok = await sendMail(
+      p.email,
+      `Editing job near you: ${booking.event_type} in ${booking.city} (${booking.reference})`,
+      JobAssignedEmail({ name: p.full_name, role: "editor", job: jobInfo(booking), droneLabel: null, fee: null, siteUrl: site.url, openOffer: targets.length > 1 }),
+      "editor-offer",
+    )
+    if (ok) emailed++
+    if (targets.length > 1) await new Promise((r) => setTimeout(r, 300))
+  }
+  await addNote(booking.id, booking.status, "We are matching you with a video editor")
+  return { offered: targets.length, emailed, local: local.length > 0 }
+}
+
+/** Called when a booking becomes confirmed or paid: offers the editing job once, if the customer wants an edit. */
+export async function autoOfferEditing(booking: Booking) {
+  if (!booking.needs_editor || booking.edited_video_url || !["confirmed", "paid"].includes(booking.status)) return
+  try {
+    const existing = await list<Assignment>(PT.assignments, { eq: { booking_id: booking.id, role: "editor" } })
+    if (existing.length) return
+    await offerEditingJob(booking.id, "auto")
+  } catch (e) {
+    // No editors yet, or the partner tables are missing: the team can still send it by hand
+    if (!(e instanceof UserError)) console.error("[editing] auto offer failed", e)
+  }
+}
+
+// Video links -----------------------------------------------------------------------------------
+
+export type VideoKind = "raw" | "edited"
+
+/**
+ * Saves the raw footage or edited video link on a booking and tells everyone who needs it.
+ * Raw: the customer, the accepted editor and the team. Edited: the customer and the team, and the booking is delivered.
+ */
+export async function saveVideoLink(bookingId: string, kind: VideoKind, url: string, by: string) {
+  const booking = await getBookingById(bookingId)
+  if (!booking) throw new UserError("Booking not found")
+  if (booking.status === "cancelled") throw new UserError("This booking is cancelled")
+  const at = now()
+  const res =
+    kind === "raw"
+      ? await updateBooking(bookingId, { raw_video_url: url, raw_video_at: at, raw_video_by: by })
+      : await updateBooking(
+          bookingId,
+          { edited_video_url: url, edited_video_at: at, edited_video_by: by, status: "completed" },
+          "Your edited video is ready",
+        )
+  if (!res) throw new UserError("Booking not found")
+  const b = res.booking
+  if (kind === "raw") await addNote(b.id, b.status, "Raw footage uploaded. Open the link on your booking page")
+
+  const editorJobs = await list<Assignment>(PT.assignments, { eq: { booking_id: b.id, role: "editor" }, in: { status: ["accepted", "completed"] } })
+  if (kind === "edited") {
+    // The editor's job is done once the video is in
+    for (const a of editorJobs.filter((x) => x.status === "accepted")) {
+      await update(PT.assignments, { id: a.id }, { status: "completed", completed_at: at })
+    }
+    const open = await list<Assignment>(PT.assignments, { eq: { booking_id: b.id, role: "editor", status: "assigned" } })
+    for (const a of open) await update(PT.assignments, { id: a.id }, { status: "cancelled" })
+  }
+
+  const team = await teamRecipients()
+  await Promise.all([
+    sendMail(
+      b.email,
+      kind === "raw" ? `Your raw footage is ready (${b.reference})` : `Your edited video is ready (${b.reference})`,
+      kind === "raw" ? RawFootageCustomerEmail({ booking: b, siteUrl: site.url }) : EditedVideoCustomerEmail({ booking: b, siteUrl: site.url }),
+      kind === "raw" ? "video-raw" : "video-edited",
+    ),
+    ...team.map((to) =>
+      sendMail(
+        to,
+        `${kind === "raw" ? "Raw footage" : "Edited video"} added: ${b.reference}`,
+        VideoTeamEmail({ booking: b, kind, by, siteUrl: site.url }),
+        "video-team",
+      ),
+    ),
+  ])
+  if (kind === "raw") {
+    for (const a of editorJobs.filter((x) => x.status === "accepted")) {
+      const p = await get<Partner>(PT.partners, { id: a.partner_id })
+      if (p) await sendMail(p.email, `Raw footage ready to edit (${b.reference})`, RawFootageEditorEmail({ name: p.full_name, booking: b, siteUrl: site.url }), "video-editor")
+    }
+  }
+  return b
+}
+
+/** A Flyer or owner on the shoot shares the raw footage; the accepted editor shares the edit. */
+export async function partnerVideoLink(s: PartnerSession, assignmentId: string, kind: VideoKind, url: string) {
+  const a = await get<Assignment>(PT.assignments, { id: assignmentId })
+  if (!a) throw new UserError("Job not found")
+  const p = activePartner(s, a.partner_id)
+  if (!["accepted", "completed"].includes(a.status)) throw new UserError("Accept the job first")
+  if (kind === "raw" && a.role === "editor") throw new UserError("The shoot crew uploads the raw footage")
+  if (kind === "edited" && a.role !== "editor") throw new UserError("Only the editor on this job can send the edited video")
+  return saveVideoLink(a.booking_id, kind, url, `${p.full_name} (${KIND_LABEL[a.role]})`)
 }
 
 export async function assignPartner(
@@ -640,7 +819,11 @@ export async function assignPartner(
   if (booking.status === "cancelled") throw new UserError("This booking is cancelled")
   const p = await mustGetPartner(input.partner_id)
   if (p.status !== "approved") throw new UserError("Only approved people can be assigned")
-  if (p.kind !== input.role) throw new UserError(`${p.full_name} is not a ${KIND_LABEL[input.role].toLowerCase()}`)
+  if (p.kind !== input.role) throw new UserError(`${p.full_name} is not ${KIND_PHRASE[input.role]}`)
+  if (input.role === "editor") {
+    const taken = await list<Assignment>(PT.assignments, { eq: { booking_id: booking.id, role: "editor" }, in: { status: ["accepted", "completed"] } })
+    if (taken.length) throw new UserError("An editor has already accepted this job. Withdraw them first.")
+  }
   let droneLabelText: string | null = null
   if (input.role === "owner") {
     const d = input.partner_drone_id ? await get<PartnerDrone>(PT.partnerDrones, { id: input.partner_drone_id }) : null
@@ -649,7 +832,7 @@ export async function assignPartner(
   }
   const open = await list<Assignment>(PT.assignments, {
     eq: { booking_id: booking.id, role: input.role },
-    in: { status: ["assigned", "accepted"] },
+    in: { status: [...OPEN] },
   })
   if (open.some((a) => a.partner_id === p.id)) throw new UserError(`${p.full_name} is already on this job`)
   const a = await insert<Assignment>(PT.assignments, {
@@ -681,6 +864,10 @@ export async function cancelAssignment(id: string) {
   if (!["assigned", "accepted"].includes(a.status)) throw new UserError("Only open jobs can be withdrawn")
   await update(PT.assignments, { id }, { status: "cancelled" })
   const [p, b] = await Promise.all([get<Partner>(PT.partners, { id: a.partner_id }), getBookingById(a.booking_id)])
+  // Withdrawing the editor who accepted frees the job for someone else
+  if (a.role === "editor" && a.status === "accepted" && b && p && b.editor_name === p.full_name) {
+    await updateBooking(b.id, { editor_name: null })
+  }
   if (p && b) {
     await sendMail(
       p.email,
@@ -806,11 +993,13 @@ export async function sendPartnerMessage(
         ? approved.filter((p) => p.kind === "owner")
         : input.audience === "flyers"
           ? approved.filter((p) => p.kind === "flyer")
+          : input.audience === "editors"
+          ? approved.filter((p) => p.kind === "editor")
           : input.audience === "state"
             ? approved.filter((p) => p.state === input.target)
             : approved
   }
-  // Someone who is both an owner and a Flyer gets one email
+  // Someone who is more than one kind (owner and Flyer, say) gets one email
   const byEmail = new Map(people.map((p) => [p.email, p]))
   if (!byEmail.size) throw new UserError("Nobody matches that choice yet")
   let ok = 0
@@ -858,7 +1047,8 @@ export async function sendDayBeforeReminders() {
   })
   const names = await droneNames()
   let sent = 0
-  for (const a of jobs.filter((j) => !j.reminder_sent_at)) {
+  // Editors work after the shoot, so they get no day before reminder
+  for (const a of jobs.filter((j) => !j.reminder_sent_at && j.role !== "editor")) {
     const p = await get<Partner>(PT.partners, { id: a.partner_id })
     const b = byId.get(a.booking_id)
     if (!p || !b || p.status !== "approved") continue
@@ -919,6 +1109,11 @@ export async function partnerDashboard(s: PartnerSession) {
         customer_first_name: b.full_name.split(" ")[0],
         // The customer's number is shared once the job is accepted
         customer_phone: a.status === "accepted" ? b.phone : null,
+        needs_editor: b.needs_editor,
+        editor_name: b.editor_name,
+        // Footage links only for people actually on the job
+        raw_video_url: ["accepted", "completed"].includes(a.status) ? b.raw_video_url : null,
+        edited_video_url: ["accepted", "completed"].includes(a.status) ? b.edited_video_url : null,
       },
       drone_label: pd ? droneLabel(pd, names) : null,
     })
@@ -948,7 +1143,7 @@ function activePartner(s: PartnerSession, partnerId: string, kind?: PartnerKind)
   const p = ownsPartner(s, partnerId)
   if (!p) throw new UserError("Not your account")
   if (p.status !== "approved") throw new UserError("Your account is on hold. Contact us to make changes.")
-  if (kind && p.kind !== kind) throw new UserError(`Only ${kind === "owner" ? "drone owners" : "Flyers"} can do this`)
+  if (kind && p.kind !== kind) throw new UserError(`Only ${kind === "owner" ? "drone owners" : kind === "flyer" ? "Flyers" : "editors"} can do this`)
   return p
 }
 
@@ -967,6 +1162,11 @@ export async function updateMyProfile(s: PartnerSession, partnerId: string, patc
     if (patch.drones_can_fly) row.drones_can_fly = patch.drones_can_fly
     row.other_drones = patch.drones_can_fly?.includes(OTHER) ? patch.other_drones || null : null
     row.portfolio_url = patch.portfolio_url || null
+  }
+  if (p.kind === "editor") {
+    if (patch.years_experience !== undefined) row.years_experience = patch.years_experience
+    if (patch.editing_tools?.length) row.editing_tools = patch.editing_tools
+    if (patch.portfolio_url) row.portfolio_url = patch.portfolio_url
   }
   await update(PT.partners, { id: p.id }, row)
 }
@@ -1032,7 +1232,15 @@ export async function respondToJob(s: PartnerSession, assignmentId: string, acce
   const a = await get<Assignment>(PT.assignments, { id: assignmentId })
   if (!a) throw new UserError("Job not found")
   const p = activePartner(s, a.partner_id)
+  if (a.status === "cancelled" && a.role === "editor") throw new UserError("Another editor took this job first. We will send you the next one.")
   if (a.status !== "assigned") throw new UserError("You already answered this job")
+  if (accept && a.role === "editor") {
+    const taken = await list<Assignment>(PT.assignments, { eq: { booking_id: a.booking_id, role: "editor" }, in: { status: ["accepted", "completed"] } })
+    if (taken.length) {
+      await update(PT.assignments, { id: a.id }, { status: "cancelled" })
+      throw new UserError("Another editor took this job first. We will send you the next one.")
+    }
+  }
   await update(PT.assignments, { id: a.id }, {
     status: accept ? "accepted" : "declined",
     decline_reason: accept ? null : reason || null,
@@ -1041,6 +1249,15 @@ export async function respondToJob(s: PartnerSession, assignmentId: string, acce
   const b = await getBookingById(a.booking_id)
   if (!b) return
   await addNote(b.id, b.status, `${KIND_LABEL[a.role]} ${p.full_name} ${accept ? "accepted" : "declined"} the job${!accept && reason ? `: ${reason}` : ""}`)
+  if (accept && a.role === "editor") {
+    // First to accept wins: close the other offers quietly
+    const others = await list<Assignment>(PT.assignments, { eq: { booking_id: b.id, role: "editor", status: "assigned" } })
+    for (const o of others) await update(PT.assignments, { id: o.id }, { status: "cancelled" })
+    const res = await updateBooking(b.id, { editor_name: p.full_name })
+    if (res?.booking.raw_video_url) {
+      await sendMail(p.email, `Raw footage ready to edit (${b.reference})`, RawFootageEditorEmail({ name: p.full_name, booking: res.booking, siteUrl: site.url }), "video-editor")
+    }
+  }
   // A Flyer who accepts becomes the customer's pilot when we are providing one
   if (accept && a.role === "flyer" && b.needs_pilot) {
     const before = { name: b.pilot_name, phone: b.pilot_phone }

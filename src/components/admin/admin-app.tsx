@@ -24,13 +24,14 @@ import { cn } from "@/lib/utils"
 
 const MOCK_TOKEN = "mock-admin"
 
-const TABS = ["bookings", "approvals", "owners", "flyers", "catalogue", "payouts", "messages", "reviews", "team", "settings"] as const
+const TABS = ["bookings", "approvals", "owners", "flyers", "editors", "catalogue", "payouts", "messages", "reviews", "team", "settings"] as const
 type Tab = (typeof TABS)[number]
 const TAB_LABEL: Record<Tab, string> = {
   bookings: "Bookings",
   approvals: "Approvals",
   owners: "Drone Owners",
   flyers: "Flyers",
+  editors: "Editors",
   catalogue: "Catalogue",
   payouts: "Payouts",
   messages: "Messages",
@@ -217,7 +218,7 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
     if (t && (TABS as readonly string[]).includes(t)) void Promise.resolve().then(() => setTab(t))
     fetch("/api/admin/approvals", { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => j && setPendingCount(j.owners.length + j.flyers.length + j.drones.length + j.bankRequests.length))
+      .then((j) => j && setPendingCount(j.owners.length + j.flyers.length + (j.editors?.length ?? 0) + j.drones.length + j.bankRequests.length))
       .catch(() => {})
     fetch("/api/admin/reviews", { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
@@ -359,6 +360,8 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
           <PartnersPanel key="owner" token={token} kind="owner" />
         ) : tab === "flyers" ? (
           <PartnersPanel key="flyer" token={token} kind="flyer" />
+        ) : tab === "editors" ? (
+          <PartnersPanel key="editor" token={token} kind="editor" />
         ) : tab === "catalogue" ? (
           <CataloguePanel token={token} />
         ) : tab === "payouts" ? (
@@ -446,7 +449,21 @@ function Dashboard({ token, email, onSignOut }: { token: string; email: string; 
                         {b.event_type} · {formatEventDate(b.event_date, { short: true })}
                       </span>
                       <span className="col-span-2 truncate text-[13px] text-subtle md:col-span-1">
-                        {b.drone_name}
+                        {b.is_custom ? "Custom booking" : b.drone_name}
+                        {b.needs_editor && (
+                          <span
+                            className={cn(
+                              "ml-2 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-wider uppercase",
+                              b.edited_video_url
+                                ? "bg-signal/15 text-signal-ink"
+                                : b.editor_name
+                                  ? "bg-fg/10 text-fg/70"
+                                  : "bg-amber-400/15 text-amber-600 dark:text-amber-300",
+                            )}
+                          >
+                            {b.edited_video_url ? "Video done" : b.editor_name ? `Editor: ${b.editor_name.split(" ")[0]}` : "Needs editor"}
+                          </span>
+                        )}
                         {b.needs_pilot && (
                           <span
                             className={cn(
@@ -496,6 +513,11 @@ function BookingDetail({
   const [message, setMessage] = useState("")
   const [notify, setNotify] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [customPrice, setCustomPrice] = useState("")
+  const [declineWhy, setDeclineWhy] = useState("")
+  const [deciding, setDeciding] = useState<"accept" | "decline" | null>(null)
+  const [links, setLinks] = useState({ raw: "", edited: "" })
+  const [savingLink, setSavingLink] = useState<"raw" | "edited" | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -508,6 +530,9 @@ function BookingDetail({
         setNote(j.booking.admin_note ?? "")
         setPilotName(j.booking.pilot_name ?? "")
         setPilotPhone(j.booking.pilot_phone ?? "")
+        setCustomPrice(String(j.booking.price ?? j.booking.custom_amount ?? ""))
+        setLinks({ raw: j.booking.raw_video_url ?? "", edited: j.booking.edited_video_url ?? "" })
+        setDeclineWhy("")
         setMessage("")
         setNotify(true)
       })
@@ -617,6 +642,68 @@ function BookingDetail({
     }
   }
 
+  const patch = async (body: object) => {
+    if (!data) return null
+    const res = await fetch(`/api/admin/bookings/${data.booking.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const json = await res.json()
+    if (!res.ok) throw new Error(json.error)
+    setData((d) => (d ? { ...d, booking: json.booking, events: json.events } : d))
+    setStatus(json.booking.status)
+    setPrice(json.booking.price ? String(json.booking.price) : "")
+    onUpdated(json.booking)
+    return json as { booking: Booking; emailed: boolean }
+  }
+
+  const decideCustom = async (accept: boolean) => {
+    setDeciding(accept ? "accept" : "decline")
+    try {
+      if (accept) {
+        const amount = Number(customPrice.replace(/\D/g, ""))
+        if (!amount) throw new Error("Enter the amount they should pay")
+        await patch({ status: "confirmed", price: amount, notify: true })
+        toast.success("Accepted. They got an email with the amount and bank details.")
+      } else {
+        if (declineWhy.trim().length < 5) throw new Error("Tell them why in a sentence")
+        await patch({ status: "cancelled", notify: true, message: declineWhy.trim() })
+        toast.success("Declined. They got an email with your reason.")
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save")
+    } finally {
+      setDeciding(null)
+    }
+  }
+
+  const saveLink = async (kind: "raw" | "edited") => {
+    if (!data) return
+    setSavingLink(kind)
+    try {
+      const res = await fetch(`/api/admin/bookings/${data.booking.id}/video`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, url: links[kind].trim() }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error)
+      setData((d) => (d ? { ...d, booking: json.booking, events: json.events } : d))
+      setStatus(json.booking.status)
+      onUpdated(json.booking)
+      toast.success(
+        kind === "raw"
+          ? "Raw footage link saved. The customer, editor and team were emailed."
+          : "Edited video saved. The customer was emailed and the booking is now completed.",
+      )
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save the link")
+    } finally {
+      setSavingLink(null)
+    }
+  }
+
   // Only show data that belongs to the booking currently open
   const b = data?.booking.id === id ? data?.booking : undefined
 
@@ -673,8 +760,9 @@ function BookingDetail({
               ["Venue", `${b.venue_name}, ${b.address}, ${b.city}, ${b.state}`],
               ["Setting", b.setting],
               ...(b.guests ? [["Guests", b.guests]] : []),
-              ["Drone", b.drone_name],
+              ...(b.is_custom ? [["Booking type", "Custom, agreed in person"], ["Amount they were told", formatNaira(b.custom_amount ?? 0)]] : [["Drone", b.drone_name]]),
               ["Deliverables", deliverableLabels(b.deliverables).join(", ")],
+              ["Editor", b.needs_editor ? b.editor_name ?? "Wants an edited video, no editor yet" : "Not needed"],
               [
                 "Pilot",
                 b.needs_pilot
@@ -726,6 +814,76 @@ function BookingDetail({
               </Button>
             </section>
           )}
+
+          {b.is_custom && b.status === "pending" && (
+            <section className="flex flex-col gap-4 rounded-3xl border border-amber-400/40 bg-amber-400/[0.06] p-5">
+              <p className="eyebrow">Check this custom booking</p>
+              <p className="text-[13.5px] leading-relaxed text-subtle">
+                {b.full_name.split(" ")[0]} says they were told to pay{" "}
+                <span className="font-semibold text-fg">{formatNaira(b.custom_amount ?? 0)}</span>. If that and the event details match
+                what was agreed, accept it: they get an email with the amount and our bank details. Work starts once they pay.
+              </p>
+              <Field label="Amount they should pay" htmlFor="cu-price" hint={customPrice ? formatNaira(Number(customPrice) || 0) : undefined}>
+                <TextInput
+                  id="cu-price"
+                  inputMode="numeric"
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(e.target.value.replace(/\D/g, ""))}
+                  className="font-mono"
+                />
+              </Field>
+              <Button size="lg" onClick={() => decideCustom(true)} disabled={deciding !== null}>
+                {deciding === "accept" && <Loader2 className="animate-spin" />} Accept and send payment details
+              </Button>
+              <Field label="Does not match? Tell them why" htmlFor="cu-why" optional>
+                <TextArea id="cu-why" value={declineWhy} maxLength={1000} onChange={(e) => setDeclineWhy(e.target.value)} className="min-h-20" />
+              </Field>
+              <Button variant="danger" size="md" className="self-start" onClick={() => decideCustom(false)} disabled={deciding !== null || declineWhy.trim().length < 5}>
+                {deciding === "decline" && <Loader2 className="animate-spin" />} Decline this booking
+              </Button>
+            </section>
+          )}
+
+          <section className="flex flex-col gap-4 rounded-3xl border border-line bg-surface/60 p-5">
+            <p className="eyebrow">Videos</p>
+            <p className="text-[13px] leading-relaxed text-subtle">
+              Usually the Flyer or owner pastes the raw footage link and the editor pastes the finished one from their dashboards. You can
+              paste or replace either here. Use Google Drive links set to anyone with the link.
+            </p>
+            {(
+              [
+                ["raw", "Raw footage link", b.raw_video_url, b.raw_video_by, b.raw_video_at],
+                ["edited", "Edited video link", b.edited_video_url, b.edited_video_by, b.edited_video_at],
+              ] as const
+            ).map(([kind, label, url, by, at]) => (
+              <div key={kind} className="flex flex-col gap-2">
+                <Field
+                  label={label}
+                  htmlFor={`vid-${kind}`}
+                  hint={url ? `Added by ${by ?? "the team"}${at ? `, ${formatDateTime(at)}` : ""}` : kind === "edited" ? "Saving this emails the customer and marks the booking completed." : "Saving this emails the customer, the editor and the team."}
+                >
+                  <TextInput
+                    id={`vid-${kind}`}
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://drive.google.com/..."
+                    value={links[kind]}
+                    onChange={(e) => setLinks((l) => ({ ...l, [kind]: e.target.value }))}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={savingLink !== null || !links[kind].trim() || links[kind].trim() === url} onClick={() => saveLink(kind)}>
+                    {savingLink === kind && <Loader2 className="animate-spin" />} {url ? "Replace and email" : "Save and email"}
+                  </Button>
+                  {url && (
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-[13px] font-medium hover:border-signal/50">
+                      Open
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
 
           <BookingJobs key={b.id} booking={b} token={token} />
 

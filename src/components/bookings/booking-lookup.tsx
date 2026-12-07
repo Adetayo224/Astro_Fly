@@ -1,6 +1,6 @@
 "use client"
 import { AnimatePresence, motion } from "framer-motion"
-import { Loader2, MessageCircle, Search } from "lucide-react"
+import { Check, ExternalLink, Film, Loader2, MessageCircle, Search } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { Field, TextInput } from "@/components/booking/fields"
@@ -165,7 +165,7 @@ export function BookingLookup() {
 
               <div className="rounded-[28px] border border-line bg-surface p-6">
                 <p className="eyebrow mb-5">Progress</p>
-                <StatusTimeline status={b.status} events={result!.events} />
+                <StatusTimeline status={b.status} events={result!.events} custom={b.is_custom} />
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -187,7 +187,13 @@ export function BookingLookup() {
                       </div>
                     )}
                   </dl>
-                  {canPay && !b.price && b.amount_paid === 0 && (
+                  {b.is_custom && !b.price && b.status === "pending" && (
+                    <p className="mt-4 text-[13px] leading-relaxed text-subtle">
+                      You told us {formatNaira(b.custom_amount ?? 0)}. We are checking it against what we agreed. Once we accept, the
+                      amount and our bank details show here and in your email. Please do not pay before then.
+                    </p>
+                  )}
+                  {canPay && !b.is_custom && !b.price && b.amount_paid === 0 && (
                     <p className="mt-4 text-[13px] leading-relaxed text-subtle">
                       Your price is on the way. You can hold the date now with {formatNaira(Math.min(pricing.depositNaira + b.pilot_fee, b.price || Infinity))}{" "}
                       using the bank details below.
@@ -197,13 +203,19 @@ export function BookingLookup() {
                 <div className="rounded-[28px] border border-line bg-surface p-6">
                   <p className="eyebrow">Shoot</p>
                   <dl className="mt-4 grid gap-3 text-[14px]">
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-subtle">Drone</dt>
-                      <dd className="font-semibold">{b.drone_name}</dd>
-                    </div>
+                    {!b.is_custom && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-subtle">Drone</dt>
+                        <dd className="font-semibold">{b.drone_name}</dd>
+                      </div>
+                    )}
                     <div className="flex justify-between gap-4">
                       <dt className="text-subtle">Duration</dt>
                       <dd>{b.duration === "Custom" ? b.custom_duration : b.duration}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-subtle">Edited video</dt>
+                      <dd>{b.needs_editor ? "Yes" : "No, raw footage only"}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
                       <dt className="shrink-0 text-subtle">You want</dt>
@@ -238,7 +250,11 @@ export function BookingLookup() {
                 </div>
               )}
 
-              {canPay && ((balance !== null && balance > 0) || (!b.price && b.amount_paid === 0)) && (
+              {b.status !== "cancelled" && (b.needs_editor || b.raw_video_url || b.edited_video_url || b.status === "paid" || b.status === "completed") && (
+                <VideoProgress booking={b} />
+              )}
+
+              {canPay && ((balance !== null && balance > 0) || (!b.is_custom && !b.price && b.amount_paid === 0)) && (
                 <BankDetailsCard
                   reference={b.reference}
                   amount={balance !== null && balance > 0 ? balance : pricing.depositNaira + b.pilot_fee}
@@ -277,6 +293,73 @@ export function BookingLookup() {
           )}
         </AnimatePresence>
       </div>
+    </div>
+  )
+}
+
+/** Raw footage, editing and the finished video, each with its link once it is shared. */
+function VideoProgress({ booking: b }: { booking: PublicBooking }) {
+  const steps = [
+    {
+      done: Boolean(b.raw_video_url),
+      title: "Raw footage",
+      body: b.raw_video_url ? "Uploaded. Download it any time." : "We upload it after the shoot and email you the link.",
+      link: b.raw_video_url ? { href: b.raw_video_url, label: "Link to raw video" } : null,
+    },
+    ...(b.needs_editor
+      ? [
+          {
+            done: Boolean(b.edited_video_url),
+            title: "Editing",
+            body: b.edited_video_url
+              ? `Edited${b.editor_name ? ` by ${b.editor_name.split(" ")[0]}` : ""}.`
+              : b.editor_name
+                ? `${b.editor_name.split(" ")[0]} is your editor${b.raw_video_url ? " and is working on it now" : " and starts once the footage is in"}.`
+                : "We are matching you with a video editor near you.",
+            link: null,
+          },
+          {
+            done: Boolean(b.edited_video_url),
+            title: "Edited video",
+            body: b.edited_video_url ? "Video edited. Your project is done." : "We email you the link the moment it is ready.",
+            link: b.edited_video_url ? { href: b.edited_video_url, label: "Watch your edited video" } : null,
+          },
+        ]
+      : []),
+  ]
+  return (
+    <div className="rounded-[28px] border border-line bg-surface p-6">
+      <p className="eyebrow mb-5 flex items-center gap-2">
+        <Film className="size-4" /> Your videos
+      </p>
+      <ol className="flex flex-col gap-4">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-4">
+            <span
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-full border-2 font-mono text-[12px] font-semibold",
+                s.done ? "border-signal bg-signal text-ink" : "border-fg/15 text-subtle",
+              )}
+            >
+              {s.done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+            </span>
+            <div className="min-w-0 flex-1 pt-1">
+              <p className={cn("text-[15px] font-semibold", !s.done && "text-subtle")}>{s.title}</p>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-subtle">{s.body}</p>
+              {s.link && (
+                <a
+                  href={s.link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-signal px-4 py-2.5 text-[13.5px] font-semibold text-ink transition active:scale-[0.98]"
+                >
+                  {s.link.label} <ExternalLink className="size-4" />
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { BOOKING_STATUSES } from "@/lib/types"
 import { requireAdmin } from "@/lib/server/admin-auth"
 import { addNote, getBookingById, listEvents, updateBooking } from "@/lib/server/bookings"
 import { sendPilotEmail, sendStatusEmail } from "@/lib/server/email"
+import { autoOfferEditing } from "@/lib/server/partners"
 
 export async function GET(req: Request, ctx: RouteContext<"/api/admin/bookings/[id]">) {
   if (!(await requireAdmin(req))) return NextResponse.json({ error: "Unauthorised" }, { status: 401 })
@@ -36,6 +37,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/bookings
     await sendStatusEmail(result.booking, message)
     emailed = true
   }
+  // Confirmed or paid: send the editing job to editors near them (once)
+  if (result.statusChanged) await autoOfferEditing(result.booking)
   // A newly matched (or changed) pilot is introduced to the customer by email
   const pilotChanged =
     Boolean(result.booking.pilot_name) &&

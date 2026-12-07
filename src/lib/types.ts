@@ -47,7 +47,8 @@ export interface Booking {
   state: string
   setting: "indoor" | "outdoor" | "both"
   guests: string // empty on new bookings
-  drone_slug: string
+  /** Null on custom bookings agreed in person without a catalogue drone */
+  drone_slug: string | null
   drone_name: string
   deliverables: string[]
   /** True when we match them with an Astro_Fly pilot */
@@ -56,6 +57,22 @@ export interface Booking {
   /** Filled in by the team once a pilot is matched */
   pilot_name: string | null
   pilot_phone: string | null
+  /** True when they want an edited video or reel, so an editor is matched */
+  needs_editor: boolean
+  /** Filled in when an editor accepts the job */
+  editor_name: string | null
+  /** Google Drive (or similar) link to the raw footage, pasted by the Flyer, owner or team */
+  raw_video_url: string | null
+  raw_video_at: string | null
+  raw_video_by: string | null
+  /** Link to the finished video, pasted by the editor or team */
+  edited_video_url: string | null
+  edited_video_at: string | null
+  edited_video_by: string | null
+  /** Booked through the custom form after agreeing the job with us in person */
+  is_custom: boolean
+  /** What a custom customer says they were told to pay */
+  custom_amount: number | null
   notes: string | null
   pay_option: "deposit" | "later"
   price: number | null

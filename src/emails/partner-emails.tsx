@@ -4,10 +4,10 @@ import { KIND_LABEL, type PartnerKind } from "@/lib/partners"
 import { formatNaira } from "@/lib/site"
 import { C, Divider, EmailLayout, GreenButton, H, P, Rows } from "./layout"
 
-/** Emails for drone owners and Flyers. All use the green and black Astro_Fly layout. */
+/** Emails for drone owners, Flyers and editors. All use the green and black Astro_Fly layout. */
 
 const first = (name: string) => name.trim().split(/\s+/)[0] || "there"
-const role = (k: PartnerKind) => (k === "owner" ? "drone owner" : "Flyer")
+const role = (k: PartnerKind) => (k === "owner" ? "drone owner" : k === "flyer" ? "Flyer" : "video editor")
 
 function Paragraphs({ text }: { text: string }) {
   return (
@@ -41,7 +41,7 @@ export function EnrollmentReceivedEmail({ name, kind, siteUrl }: { name: string;
       <H>We received your enrollment</H>
       <P>Hello {first(name)},</P>
       <P>
-        Thank you for applying to join Astro_Fly as a {role(kind)}. Your details are with our team and your application is now
+        Thank you for applying to join Astro_Fly as {kind === "editor" ? "a video editor" : `a ${role(kind)}`}. Your details are with our team and your application is now
         pending review.
       </P>
       <Badge label="STATUS" value="Pending review" />
@@ -94,8 +94,10 @@ export function PartnerApprovedEmail({
       <H>You are now an Astro_Fly {role(kind)}</H>
       <P>Hello {first(name)},</P>
       <P>
-        Good news. Your application has been approved and you are now part of the Astro_Fly network. When a customer books a
-        shoot near you, we can assign the job to you{kind === "owner" ? " and your drone" : ""}.
+        Good news. Your application has been approved and you are now part of the Astro_Fly network.{" "}
+        {kind === "editor"
+          ? "When a customer near you wants their footage edited, we email you the job. The first editor to accept it gets it."
+          : `When a customer books a shoot near you, we can assign the job to you${kind === "owner" ? " and your drone" : ""}.`}
       </P>
       <Badge label="STATUS" value="Approved" />
       <P>
@@ -114,7 +116,13 @@ export function PartnerApprovedEmail({
       <P>In your dashboard you can:</P>
       <Rows
         rows={
-          kind === "owner"
+          kind === "editor"
+            ? [
+                ["Jobs", "Accept editing jobs near you"],
+                ["Footage", "Open the raw footage link and paste back your finished video link"],
+                ["Payments", "See every payout we send you"],
+              ]
+            : kind === "owner"
             ? [
                 ["Drones", "Add drones and mark each one Available or Unavailable"],
                 ["Dates", "Set the days you are not free"],
@@ -185,8 +193,8 @@ function jobRows(job: JobEmailInfo, role: PartnerKind, droneLabel: string | null
     ["Date", `${formatEventDate(job.event_date)} at ${formatTime(job.start_time)}`],
     ["Duration", job.duration],
     ["Venue", `${job.venue_name}, ${job.address}, ${job.city}, ${job.state}`],
-    ["Your role", role === "owner" ? "Drone owner" : "Flyer"],
-    ["Drone", droneLabel || job.drone_name],
+    ["Your role", KIND_LABEL[role]],
+    ...(role === "editor" ? [] : ([["Drone", droneLabel || job.drone_name]] as [string, string][])),
     ...(fee ? ([["Your fee", formatNaira(fee)]] as [string, string][]) : []),
   ]
 }
@@ -198,6 +206,7 @@ export function JobAssignedEmail({
   droneLabel,
   fee,
   siteUrl,
+  openOffer = false,
 }: {
   name: string
   role: PartnerKind
@@ -205,7 +214,30 @@ export function JobAssignedEmail({
   droneLabel: string | null
   fee: number | null
   siteUrl: string
+  /** Sent to several editors at once: the first to accept gets the job */
+  openOffer?: boolean
 }) {
+  if (role === "editor") {
+    return (
+      <EmailLayout preview={`Editing job near you: ${job.event_type} on ${formatEventDate(job.event_date, { short: true })}`} siteUrl={siteUrl}>
+        <H>{openOffer ? "An editing job is available near you" : "You have a new editing job"}</H>
+        <P>Hello {first(name)},</P>
+        <P>
+          {openOffer
+            ? "A customer wants their drone footage edited. We sent this job to the editors near them, and the first one to accept gets it. Tap Accept the job to take it."
+            : "We would like you to edit the footage from this shoot. Please open your dashboard and accept or decline it as soon as you can."}
+        </P>
+        <Rows rows={jobRows(job, role, null, fee)} />
+        <GreenButton href={`${siteUrl}/partner?tab=jobs`}>Accept the job</GreenButton>
+        <P>
+          <span style={{ fontSize: 13 }}>
+            Once you accept, you get the raw footage link in your dashboard and by email as soon as the shoot crew uploads it. When you
+            finish, paste your edited video link in the dashboard.
+          </span>
+        </P>
+      </EmailLayout>
+    )
+  }
   return (
     <EmailLayout preview={`New job: ${job.event_type} on ${formatEventDate(job.event_date, { short: true })}`} siteUrl={siteUrl}>
       <H>You have a new job</H>

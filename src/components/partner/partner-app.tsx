@@ -1,6 +1,6 @@
 "use client"
 import { AnimatePresence, motion } from "framer-motion"
-import { Banknote, CalendarX2, Check, Loader2, LogOut, MapPin, Phone, Plus, RefreshCw, X } from "lucide-react"
+import { Banknote, CalendarX2, Check, ExternalLink, Film, Loader2, LogOut, MapPin, Phone, Plus, RefreshCw, X } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -13,7 +13,7 @@ import { FileDrop, fileType, requestTarget, type Uploaded } from "@/components/p
 import { ThemeToggle } from "@/components/shell/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { NIGERIAN_STATES } from "@/lib/booking-schema"
+import { NIGERIAN_STATES, videoLinkSchema } from "@/lib/booking-schema"
 import { formatEventDate, formatTime } from "@/lib/format"
 import {
   ASSIGNMENT_LABEL,
@@ -21,6 +21,7 @@ import {
   displayPhone,
   DRONE_CONDITIONS,
   droneEntrySchema,
+  EDITING_TOOLS,
   issuesToErrors,
   KIND_LABEL,
   NIGERIAN_BANKS,
@@ -134,11 +135,12 @@ function PartnerLogin({ onToken }: { onToken: (t: string) => void }) {
       <div className="noise absolute inset-0" />
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="brackets glass relative w-full max-w-sm rounded-[28px] p-7">
         <Logo />
-        <h1 className="mt-8 text-[26px] font-semibold">{mode === "signin" ? "Owner and Flyer sign in" : "Set a new password"}</h1>
+        <h1 className="mt-8 text-[26px] font-semibold">{mode === "signin" ? "Partner sign in" : "Set a new password"}</h1>
+        {mode === "signin" && <p className="mt-1.5 text-[13px] text-subtle">For drone owners, Flyers and editors.</p>}
         {mode === "sent" ? (
           <div className="mt-4 flex flex-col gap-5">
             <p className="text-[14px] leading-relaxed text-subtle">
-              If {email} belongs to an approved owner or Flyer, a link is on its way. Open it on this device to choose your password.
+              If {email} belongs to an approved owner, Flyer or editor, a link is on its way. Open it on this device to choose your password.
             </p>
             <Button variant="outline" size="lg" block onClick={() => setMode("signin")}>
               Back to sign in
@@ -148,7 +150,7 @@ function PartnerLogin({ onToken }: { onToken: (t: string) => void }) {
           <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
             {!supabaseConfigured && (
               <p className="rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-[12.5px] text-amber-700 dark:text-amber-200">
-                Demo mode. Enter the email of an approved owner or Flyer to open their dashboard.
+                Demo mode. Enter the email of an approved owner, Flyer or editor to open their dashboard.
               </p>
             )}
             {mode === "reset" && (
@@ -266,7 +268,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void 
           <Logo className="justify-center" />
           <h1 className="mt-6 text-[22px] font-semibold">No dashboard for this login</h1>
           <p className="mt-2 text-[14px] leading-relaxed text-subtle">
-            This email is not an approved Astro_Fly owner or Flyer yet. If you applied recently, we will email you when you are approved.
+            This email is not an approved Astro_Fly owner, Flyer or editor yet. If you applied recently, we will email you when you are approved.
           </p>
           <Button className="mt-6" size="lg" block onClick={onSignOut}>
             Sign out
@@ -487,31 +489,42 @@ function JobCard({ job, api, reload }: { job: PartnerJob; api: Api; reload: () =
     }
   }
 
+  const editing = a.role === "editor"
   return (
     <article className={cn("rounded-3xl border bg-surface p-5", a.status === "assigned" ? "border-amber-400/40" : "border-line")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-mono text-[12px] tracking-wider text-signal-ink">{b.reference}</p>
           <h3 className="mt-1 text-[18px] font-semibold">
+            {editing ? "Editing: " : ""}
             {b.event_type} · {formatEventDate(b.event_date, { short: true })}
           </h3>
         </div>
         <Pill className={JOB_STYLE[a.status]}>{ASSIGNMENT_LABEL[a.status]}</Pill>
       </div>
       <dl className="mt-3 grid gap-x-6 gap-y-2 text-[13.5px] sm:grid-cols-2">
-        <div className="flex gap-2">
-          <dt className="text-subtle">Time</dt>
-          <dd>
-            {formatTime(b.start_time)}, {b.duration}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="text-subtle">Role</dt>
-          <dd>
-            {KIND_LABEL[a.role]}
-            {job.drone_label ? ` with your ${job.drone_label}` : ` (${b.drone_name})`}
-          </dd>
-        </div>
+        {editing ? (
+          <div className="flex gap-2 sm:col-span-2">
+            <dt className="text-subtle">Role</dt>
+            <dd>Editor: turn the drone footage into the finished video</dd>
+          </div>
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <dt className="text-subtle">Time</dt>
+              <dd>
+                {formatTime(b.start_time)}, {b.duration}
+              </dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="text-subtle">Role</dt>
+              <dd>
+                {KIND_LABEL[a.role]}
+                {job.drone_label ? ` with your ${job.drone_label}` : ` (${b.drone_name})`}
+              </dd>
+            </div>
+          </>
+        )}
         <div className="flex gap-2 sm:col-span-2">
           <MapPin className="mt-0.5 size-4 shrink-0 text-subtle" />
           <dd>
@@ -536,6 +549,14 @@ function JobCard({ job, api, reload }: { job: PartnerJob; api: Api; reload: () =
           </div>
         )}
       </dl>
+      {editing && a.status === "assigned" && (
+        <p className="mt-3 text-[13px] leading-relaxed text-subtle">
+          We sent this job to the editors near the customer. The first to accept gets it.
+        </p>
+      )}
+      {(a.status === "accepted" || a.status === "completed") && (
+        <VideoLinks job={job} api={api} reload={reload} />
+      )}
       {a.status === "assigned" && (
         <div className="mt-4">
           {declining ? (
@@ -566,6 +587,104 @@ function JobCard({ job, api, reload }: { job: PartnerJob; api: Api; reload: () =
       )}
       {a.status === "declined" && a.decline_reason && <p className="mt-3 text-[13px] text-subtle">Your reason: {a.decline_reason}</p>}
     </article>
+  )
+}
+
+function LinkRow({ label, url }: { label: string; url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center justify-between gap-3 rounded-2xl border border-signal/30 bg-signal/[0.06] px-4 py-3 transition hover:border-signal/60"
+    >
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold">{label}</span>
+        <span className="block truncate font-mono text-[11.5px] text-subtle">{url}</span>
+      </span>
+      <ExternalLink className="size-4 shrink-0 text-signal-ink" />
+    </a>
+  )
+}
+
+/** Raw footage (shared by the shoot crew) and the edited video (shared by the editor), as Google Drive or similar links. */
+function VideoLinks({ job, api, reload }: { job: PartnerJob; api: Api; reload: () => Promise<void> }) {
+  const a = job.assignment
+  const b = job.booking
+  const editing = a.role === "editor"
+  const kind = editing ? "edited" : "raw"
+  const current = editing ? b.edited_video_url : b.raw_video_url
+  const [open, setOpen] = useState(false)
+  const [url, setUrl] = useState("")
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  const send = async () => {
+    const parsed = videoLinkSchema.safeParse(url)
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message)
+    setBusy(true)
+    try {
+      await api(`/api/partner/jobs/${a.id}/video`, "POST", { kind, url: parsed.data })
+      toast.success(editing ? "Edited video sent. The customer and our team got it by email." : "Raw footage link shared. The customer, editor and our team got it by email.")
+      setOpen(false)
+      setUrl("")
+      await reload()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send the link")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-col gap-2.5 border-t border-line pt-4">
+      <p className="flex items-center gap-2 text-[13px] font-medium">
+        <Film className="size-4 text-signal-ink" /> Footage
+      </p>
+      {b.raw_video_url ? (
+        <LinkRow label="Raw footage" url={b.raw_video_url} />
+      ) : (
+        <p className="text-[13px] text-subtle">
+          {editing ? "Waiting for the shoot crew to upload the raw footage. We email you the link the moment it is in." : "No raw footage link yet."}
+        </p>
+      )}
+      {b.edited_video_url && <LinkRow label="Edited video" url={b.edited_video_url} />}
+      {!editing && b.needs_editor && (
+        <p className="text-[12.5px] text-subtle">{b.editor_name ? `Editor: ${b.editor_name}` : "We are matching an editor for this footage."}</p>
+      )}
+      {open ? (
+          <div className="flex flex-col gap-2">
+            <Field
+              label={editing ? "Link to the edited video" : "Link to the raw footage"}
+              htmlFor={`v-${a.id}`}
+              error={error}
+              hint="Upload to Google Drive, set sharing to anyone with the link, then paste the link here."
+            >
+              <TextInput
+                id={`v-${a.id}`}
+                type="url"
+                inputMode="url"
+                placeholder="https://drive.google.com/..."
+                value={url}
+                invalid={!!error}
+                onChange={(e) => (setUrl(e.target.value), setError(undefined))}
+              />
+            </Field>
+            <div className="flex gap-2">
+              <Button size="md" onClick={send} disabled={busy || !url.trim()}>
+                {busy && <Loader2 className="animate-spin" />} {editing ? "Send to the customer" : "Share the footage"}
+              </Button>
+              <Button variant="ghost" size="md" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant={current ? "outline" : "primary"} size="md" className="self-start" onClick={() => setOpen(true)}>
+            {current ? "Replace the link" : editing ? "Paste the edited video link" : "Paste the raw footage link"}
+          </Button>
+        )}
+    </div>
   )
 }
 
@@ -931,15 +1050,21 @@ function Profile({ partner, passport, api, reload }: { partner: PartnerView; pas
     other_drones: partner.other_drones ?? "",
     portfolio_url: partner.portfolio_url ?? "",
     note: partner.note ?? "",
+    editing_tools: partner.editing_tools ?? [],
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<typeof v>) => (setV((x) => ({ ...x, ...p })), setErrors({}))
   const flyer = partner.kind === "flyer"
+  const editor = partner.kind === "editor"
   const locked = partner.status !== "approved"
 
   const save = async () => {
-    const body = flyer ? v : { ...v, years_experience: undefined, drones_can_fly: undefined, other_drones: undefined, portfolio_url: undefined }
+    const body = flyer
+      ? { ...v, editing_tools: undefined }
+      : editor
+        ? { ...v, drones_can_fly: undefined, other_drones: undefined }
+        : { ...v, years_experience: undefined, drones_can_fly: undefined, other_drones: undefined, portfolio_url: undefined, editing_tools: undefined }
     const parsed = profileEditSchema.safeParse(body)
     if (!parsed.success) return setErrors(issuesToErrors(parsed.error.issues))
     setBusy(true)
@@ -1022,6 +1147,32 @@ function Profile({ partner, passport, api, reload }: { partner: PartnerView; pas
               )}
               <Field label="Link to your past drone work" htmlFor="pr-port" optional error={errors.portfolio_url}>
                 <TextInput id="pr-port" type="url" disabled={locked} value={v.portfolio_url} onChange={(e) => set({ portfolio_url: e.target.value })} />
+              </Field>
+            </>
+          )}
+          {editor && (
+            <>
+              <Field label="Years of editing experience" htmlFor="pr-eyears" error={errors.years_experience}>
+                <TextInput id="pr-eyears" inputMode="numeric" disabled={locked} value={v.years_experience} onChange={(e) => set({ years_experience: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
+              </Field>
+              <Field label="Software you edit with">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[...new Set([...EDITING_TOOLS, ...v.editing_tools])].map((t) => (
+                    <Chip
+                      key={t}
+                      multi
+                      disabled={locked}
+                      className="justify-start"
+                      selected={v.editing_tools.includes(t)}
+                      onClick={() => set({ editing_tools: v.editing_tools.includes(t) ? v.editing_tools.filter((x) => x !== t) : [...v.editing_tools, t] })}
+                    >
+                      {t}
+                    </Chip>
+                  ))}
+                </div>
+              </Field>
+              <Field label="Link to videos you have edited" htmlFor="pr-eport" error={errors.portfolio_url}>
+                <TextInput id="pr-eport" type="url" disabled={locked} value={v.portfolio_url} onChange={(e) => set({ portfolio_url: e.target.value })} />
               </Field>
             </>
           )}

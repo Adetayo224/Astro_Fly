@@ -11,7 +11,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/bookings/[
 
 const schema = z.object({
   partner_id: z.string().uuid(),
-  role: z.enum(["owner", "flyer"]),
+  role: z.enum(["owner", "flyer", "editor"]),
   partner_drone_id: z.string().uuid().nullable().optional(),
   fee: z.number().int().min(0).max(100_000_000).nullable().optional(),
 })

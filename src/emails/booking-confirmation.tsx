@@ -18,10 +18,28 @@ export default function BookingConfirmationEmail({
   return (
     <EmailLayout preview={`We have your booking. Reference ${booking.reference}`} siteUrl={siteUrl}>
       <H>Thank you, {first}. We have your booking.</H>
-      <P>
-        Our team will check your event details and confirm your date within 24 hours. Keep this reference handy. You will need it to check your booking.
-      </P>
+      {booking.is_custom ? (
+        <P>
+          We are checking that these details match what we agreed with you. Once we accept your booking, we email you the amount to
+          pay and our bank details. Your shoot is scheduled as soon as payment lands. Keep this reference handy.
+        </P>
+      ) : (
+        <P>
+          Our team will check your event details and confirm your date within 24 hours. Keep this reference handy. You will need it to check your booking.
+        </P>
+      )}
       <RefBadge reference={booking.reference} />
+      {booking.is_custom ? (
+        <Rows
+          rows={[
+            ["Event", booking.event_type],
+            ["Date", `${formatEventDate(booking.event_date)} at ${formatTime(booking.start_time)}`],
+            ["Venue", `${booking.venue_name}, ${booking.city}, ${booking.state}`],
+            ["Amount you were told", `NGN ${(booking.custom_amount ?? 0).toLocaleString("en-NG")}`],
+            ["Edited video", booking.needs_editor ? "Yes, we match you with an editor" : "No, raw footage only"],
+          ]}
+        />
+      ) : (
       <Rows
         rows={[
           ["Event", booking.event_type],
@@ -35,6 +53,7 @@ export default function BookingConfirmationEmail({
           ["Price", booking.price ? `NGN ${booking.price.toLocaleString("en-NG")}` : "To be confirmed"],
         ]}
       />
+      )}
       {booking.pay_option === "deposit" ? (
         <>
           <Divider />

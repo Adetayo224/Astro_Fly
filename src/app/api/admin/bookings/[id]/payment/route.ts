@@ -3,6 +3,7 @@ import { z } from "zod"
 import { requireAdmin } from "@/lib/server/admin-auth"
 import { getBookingById, listEvents, recordPayment } from "@/lib/server/bookings"
 import { sendPaymentEmail } from "@/lib/server/email"
+import { autoOfferEditing } from "@/lib/server/partners"
 
 const schema = z.object({ amount: z.number().int().min(1).max(100_000_000), notify: z.boolean().default(true) })
 
@@ -17,6 +18,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/bookings/
   const ref = `BANK_${Date.now()}`
   const result = await recordPayment(booking.reference, parsed.data.amount, ref, "bank")
   if (!result) return NextResponse.json({ error: "Could not record payment" }, { status: 500 })
+  await autoOfferEditing(result.booking)
   let emailed = false
   if (parsed.data.notify) {
     await sendPaymentEmail(result.booking, parsed.data.amount, "Bank transfer")

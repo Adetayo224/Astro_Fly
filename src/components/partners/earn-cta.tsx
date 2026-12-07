@@ -5,6 +5,7 @@ import { ButtonLink } from "@/components/ui/button"
 export const EARN_LINKS = {
   flyer: { href: "/join/flyer", label: "Become a Flyer", line: "For drone pilots who want paid shoots near them." },
   owner: { href: "/join/owner", label: "Register Your Drone", line: "For drone owners who want to earn when their drone is booked." },
+  editor: { href: "/join/editor", label: "Become an Editor", line: "For video editors who want paid editing jobs." },
 } as const
 
 /** Two big sign up buttons: green for Flyers, green outline for drone owners. Stacked and full width on phones. */
@@ -25,6 +26,12 @@ export function EarnButtons({ className }: { className?: string }) {
           <p className="text-center text-[13.5px] leading-snug text-subtle">{EARN_LINKS.owner.line}</p>
         </div>
       </div>
+      <Link
+        href={EARN_LINKS.editor.href}
+        className="mt-5 flex items-center justify-center gap-1.5 text-center text-[14.5px] font-semibold text-signal-ink hover:underline"
+      >
+        Edit videos? {EARN_LINKS.editor.label} <ArrowRight className="size-4" />
+      </Link>
     </div>
   )
 }
@@ -41,7 +48,7 @@ export function EarnCta() {
               Earn with Astro<span className="text-signal-ink">_</span>Fly
             </h2>
             <p className="mt-3 max-w-md text-[15px] leading-relaxed text-subtle md:text-[16px]">
-              Fly drones for events or list your own drone, and get paid for shoots near you across Nigeria.
+              Fly drones for events, list your own drone or edit the footage, and get paid for jobs near you across Nigeria.
             </p>
             <Link href="/join" className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-signal-ink hover:underline">
               How it works and how you get paid <ArrowRight className="size-4" />

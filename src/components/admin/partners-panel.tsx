@@ -118,9 +118,15 @@ export function PartnersPanel({ token, kind }: { token: string; kind: PartnerKin
   return (
     <div>
       <PanelHeading
-        eyebrow={kind === "owner" ? "Drone Owners" : "Flyers"}
-        title={kind === "owner" ? "Drone owners" : "Flyers"}
-        body={kind === "owner" ? "People whose drones we book out. Tap someone to see their drones, documents and payouts." : "People who fly for us. Tap someone to see their ID, licence, jobs and payouts."}
+        eyebrow={kind === "owner" ? "Drone Owners" : kind === "flyer" ? "Flyers" : "Editors"}
+        title={kind === "owner" ? "Drone owners" : kind === "flyer" ? "Flyers" : "Video editors"}
+        body={
+          kind === "owner"
+            ? "People whose drones we book out. Tap someone to see their drones, documents and payouts."
+            : kind === "flyer"
+              ? "People who fly for us. Tap someone to see their ID, licence, jobs and payouts."
+              : "People who edit the footage. Editing jobs go to every approved editor in the customer's state, and the first to accept gets it."
+        }
         action={
           <Button variant="outline" size="md" onClick={load}>
             <RefreshCw /> Refresh
@@ -384,7 +390,13 @@ export function PartnerDetail({ id, api, onClose, onChanged }: { id: string | nu
                       ],
                       ["Past work", p.portfolio_url ?? "Not given"],
                     ]
-                  : []),
+                  : p.kind === "editor"
+                    ? [
+                        ["Experience", `${p.years_experience ?? 0} years`],
+                        ["Edits with", (p.editing_tools ?? []).join(", ") || "Not given"],
+                        ["Past work", p.portfolio_url ?? "Not given"],
+                      ]
+                    : []),
                 ["Bank", p.bank_name],
                 ["Account number", p.account_number],
                 ["Account name", p.account_name],
@@ -409,16 +421,16 @@ export function PartnerDetail({ id, api, onClose, onChanged }: { id: string | nu
             ))}
           </dl>
 
-          {p.kind === "flyer" && (
+          {p.kind !== "owner" && (
             <section>
               <p className="eyebrow mb-3">Documents</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Doc label="ID front" path={p.id_front_path} url={p.id_front_path ? data.files[p.id_front_path] : undefined} />
                 <Doc label="ID back" path={p.id_back_path} url={p.id_back_path ? data.files[p.id_back_path] : undefined} />
                 <Doc label="Passport photo" path={p.passport_path} url={p.passport_path ? data.files[p.passport_path] : undefined} />
-                <Doc label="Licence" path={p.licence_path} url={p.licence_path ? data.files[p.licence_path] : undefined} />
+                {p.kind === "flyer" && <Doc label="Licence" path={p.licence_path} url={p.licence_path ? data.files[p.licence_path] : undefined} />}
               </div>
-              {!p.licence_path && <p className="mt-2 text-[12.5px] text-subtle">No licence uploaded.</p>}
+              {p.kind === "flyer" && !p.licence_path && <p className="mt-2 text-[12.5px] text-subtle">No licence uploaded.</p>}
             </section>
           )}
 
@@ -588,7 +600,7 @@ function EditPartner({ p, busy, onSave }: { p: Partner; busy: boolean; onSave: (
           <TextInput id="ed-acname" value={v.account_name} onChange={set("account_name")} />
         </Field>
       </div>
-      {p.kind === "flyer" && (
+      {p.kind !== "owner" && (
         <Field label="Years of experience" htmlFor="ed-years">
           <TextInput id="ed-years" inputMode="numeric" value={v.years_experience} onChange={set("years_experience")} />
         </Field>
@@ -603,7 +615,7 @@ function EditPartner({ p, busy, onSave }: { p: Partner; busy: boolean; onSave: (
         onClick={() =>
           onSave({
             ...v,
-            years_experience: p.kind === "flyer" && v.years_experience !== "" ? Number(v.years_experience) : null,
+            years_experience: p.kind !== "owner" && v.years_experience !== "" ? Number(v.years_experience) : null,
             admin_note: v.admin_note || null,
           })
         }
@@ -619,6 +631,7 @@ function EditPartner({ p, busy, onSave }: { p: Partner; busy: boolean; onSave: (
 interface Approvals {
   owners: PartnerListItem[]
   flyers: PartnerListItem[]
+  editors?: PartnerListItem[]
   drones: (PartnerDrone & { label: string; partner_name: string; photo_urls: string[] })[]
   bankRequests: (BankRequest & { partner_name: string; partner_kind: PartnerKind; current: string })[]
 }
@@ -633,7 +646,7 @@ export function ApprovalsPanel({ token, onCount }: { token: string; onCount?: (n
     try {
       const j = await api<Approvals>("/api/admin/approvals")
       setData(j)
-      onCount?.(j.owners.length + j.flyers.length + j.drones.length + j.bankRequests.length)
+      onCount?.(j.owners.length + j.flyers.length + (j.editors?.length ?? 0) + j.drones.length + j.bankRequests.length)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not load")
     }
@@ -655,14 +668,14 @@ export function ApprovalsPanel({ token, onCount }: { token: string; onCount?: (n
     }
   }
 
-  const empty = data && !data.owners.length && !data.flyers.length && !data.drones.length && !data.bankRequests.length
+  const empty = data && !data.owners.length && !data.flyers.length && !data.editors?.length && !data.drones.length && !data.bankRequests.length
 
   return (
     <div>
       <PanelHeading
         eyebrow="Pending Approvals"
         title="Waiting for you"
-        body="New owners and Flyers, drones added from dashboards, and bank detail changes."
+        body="New owners, Flyers and editors, drones added from dashboards, and bank detail changes."
         action={
           <Button variant="outline" size="md" onClick={load}>
             <RefreshCw /> Refresh
@@ -682,6 +695,7 @@ export function ApprovalsPanel({ token, onCount }: { token: string; onCount?: (n
             [
               ["New drone owners", data.owners],
               ["New Flyers", data.flyers],
+              ["New editors", data.editors ?? []],
             ] as const
           ).map(
             ([title, rows]) =>

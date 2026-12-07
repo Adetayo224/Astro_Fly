@@ -1,4 +1,5 @@
 "use client"
+import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowLeft, ArrowRight, CalendarClock, Clock, Loader2, Minus, Pencil, Plus, UserRound, UsersRound } from "lucide-react"
@@ -244,6 +245,12 @@ export function BookingFlow({
                 <>
                   <p className="text-[14.5px] leading-relaxed text-subtle">
                     Tell us who you are so we can confirm the shoot with you directly.
+                  </p>
+                  <p className="rounded-2xl border border-line bg-surface/50 px-4 py-3 text-[13px] leading-relaxed text-subtle">
+                    Already agreed a job and price with our team in person?{" "}
+                    <Link href="/book/custom" onClick={() => onClose?.()} className="font-medium text-signal-ink underline underline-offset-2">
+                      Use custom booking
+                    </Link>
                   </p>
                   <Field label="Full name" htmlFor="full_name" error={errors.full_name?.message}>
                     <TextInput
@@ -541,7 +548,11 @@ export function BookingFlow({
                     control={control}
                     name="deliverables"
                     render={({ field }) => (
-                      <Field label="What do you want from the shoot?" error={errors.deliverables?.message}>
+                      <Field
+                        label="What do you want from the shoot?"
+                        error={errors.deliverables?.message}
+                        hint="Pick Edited video or Social media reel and we match a video editor to cut your footage. You get the raw footage link too."
+                      >
                         <div className="grid grid-cols-2 gap-2">
                           {DELIVERABLES.map((d) => {
                             const on = field.value?.includes(d.id)

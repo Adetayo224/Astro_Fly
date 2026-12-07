@@ -29,6 +29,7 @@ interface JobsData {
   assignments: Job[]
   owners: Candidate[]
   flyers: Candidate[]
+  editors: Candidate[]
 }
 
 const STYLE: Record<AssignmentStatus, string> = {
@@ -65,7 +66,26 @@ export function BookingJobs({ booking, token }: { booking: Booking; token: strin
     void Promise.resolve().then(load)
   }, [load])
 
-  const candidates = (role === "owner" ? data?.owners : data?.flyers)?.filter((c) => allStates || c.same_state) ?? []
+  const candidates = (role === "owner" ? data?.owners : role === "flyer" ? data?.flyers : data?.editors)?.filter((c) => allStates || c.same_state) ?? []
+  const editorTaken = data?.assignments.some((a) => a.role === "editor" && (a.status === "accepted" || a.status === "completed"))
+  const editorOffers = data?.assignments.filter((a) => a.role === "editor" && a.status === "assigned").length ?? 0
+
+  const offerEditors = async () => {
+    setBusy("offer")
+    try {
+      const j = await api<JobsData & { offered: number; emailed: number; local: boolean }>(`/api/admin/bookings/${booking.id}/editors`, "POST")
+      setData(j)
+      toast.success(
+        j.offered
+          ? `Sent to ${j.offered} editor${j.offered === 1 ? "" : "s"}${j.local ? ` in ${booking.state}` : " (none in this state, so all editors)"}. The first to accept gets it.`
+          : "Every editor has already been offered this job",
+      )
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send")
+    } finally {
+      setBusy(null)
+    }
+  }
   const chosen = candidates.find((c) => c.id === pick)
 
   const assign = async () => {
@@ -131,7 +151,7 @@ export function BookingJobs({ booking, token }: { booking: Booking; token: strin
   return (
     <section className="flex flex-col gap-4 rounded-3xl border border-line bg-surface/60 p-5">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="eyebrow">Owners and Flyers</p>
+        <p className="eyebrow">Owners, Flyers and editors</p>
         <span className="text-[12px] text-subtle">{booking.state}</span>
       </div>
 
@@ -229,6 +249,20 @@ export function BookingJobs({ booking, token }: { booking: Booking; token: strin
             </ul>
           )}
 
+          {booking.needs_editor && !editorTaken && booking.status !== "cancelled" && (
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-signal/30 bg-signal/[0.05] p-3.5">
+              <p className="text-[13.5px] font-medium">This customer wants an edited video</p>
+              <p className="text-[12.5px] leading-relaxed text-subtle">
+                {editorOffers
+                  ? `${editorOffers} editor${editorOffers === 1 ? " has" : "s have"} the offer and no one has accepted yet. Send it again to reach editors added since.`
+                  : "It goes out by itself once the booking is confirmed or paid. You can also send it now: every approved editor in the customer's state gets an email, and the first to accept gets the job."}
+              </p>
+              <Button size="sm" className="self-start" disabled={busy === "offer"} onClick={offerEditors}>
+                {busy === "offer" && <Loader2 className="animate-spin" />} Send to editors near them
+              </Button>
+            </div>
+          )}
+
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             <p className="text-[13px] font-medium">Assign someone</p>
             <Segmented
@@ -237,6 +271,7 @@ export function BookingJobs({ booking, token }: { booking: Booking; token: strin
               options={[
                 { id: "owner", label: "Drone owner" },
                 { id: "flyer", label: "Flyer" },
+                { id: "editor", label: "Editor" },
               ]}
             />
             <CheckRow checked={allStates} onChange={(c) => (setAllStates(c), setPick(""))}>
@@ -271,7 +306,7 @@ export function BookingJobs({ booking, token }: { booking: Booking; token: strin
               </div>
             ) : (
               <p className="text-[13px] text-subtle">
-                No approved {role === "owner" ? "drone owners" : "Flyers"} {allStates ? "yet" : `in ${booking.state} yet`}.
+                No approved {role === "owner" ? "drone owners" : role === "flyer" ? "Flyers" : "editors"} {allStates ? "yet" : `in ${booking.state} yet`}.
               </p>
             )}
             {chosen && role === "owner" && (

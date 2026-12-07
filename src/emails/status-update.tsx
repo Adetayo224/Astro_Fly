@@ -34,7 +34,13 @@ export default function StatusUpdateEmail({
   siteUrl: string
   message?: string | null
 }) {
-  const c = COPY[booking.status]
+  const c =
+    booking.is_custom && booking.status === "confirmed"
+      ? {
+          title: "Your booking is accepted",
+          body: "We checked your booking and it matches what we agreed. Pay the amount below by bank transfer, using your reference as the narration. As soon as it lands, we schedule your shoot and send our drone team to you.",
+        }
+      : COPY[booking.status]
   const balance = booking.price ? Math.max(booking.price - booking.amount_paid, 0) : null
   return (
     <EmailLayout preview={`${c.title}. Reference ${booking.reference}`} siteUrl={siteUrl}>

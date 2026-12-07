@@ -62,7 +62,7 @@ Astro_Fly object is prefixed and nothing else in the project is touched:
 
 * Tables: `astrofly_drones`, `astrofly_bookings`, `astrofly_booking_events`, `astrofly_notify_me`, `astrofly_team`,
   `astrofly_settings` (prices), `astrofly_push_subscriptions` (alert devices), and for owners and Flyers:
-  `astrofly_partners`, `astrofly_partner_drones`, `astrofly_bank_requests`, `astrofly_assignments`, `astrofly_payouts`,
+  `astrofly_partners` (drone owners, Flyers and editors), `astrofly_partner_drones`, `astrofly_bank_requests`, `astrofly_assignments`, `astrofly_payouts`,
   `astrofly_messages`
 * Functions: `astrofly_is_team()`, `astrofly_touch_updated_at()`, `astrofly_my_partner_ids()`
 * Storage buckets: `astrofly-partners` (private: IDs, licences, passport and drone photos, 5 MB, images and PDF),
@@ -150,10 +150,47 @@ Astro_Fly does not need to own every drone. People enrol, the team approves them
 * **Privacy:** documents and bank details are only shown to the team and the person. Lists show only the last 4 digits
   of account numbers. Partners never see customer payment details, and see the customer's phone only after accepting.
 
-Apply `supabase/migrations/20261130000006_astrofly_partners.sql` before using these features (until then the site runs
+Apply `supabase/migrations/20261130000006_astrofly_partners.sql` (and `20261207000008_astrofly_editors_videos_custom.sql` for
+editors, video links and custom bookings) before using these features (until then the site runs
 as before and the catalogue ignores owners).
 
-## 5c. Reviews
+## 5c. Editors and video links
+
+Editors are the third kind of partner, next to drone owners and Flyers.
+
+* **Enrolment:** `/join/editor` (Become an Editor): contact details, years of editing, the software they use, a link to past
+  work (required), ID front and back, passport photo and bank account. Approve them in **Approvals**; they show in the
+  **Editors** tab and sign in at `/partner` like owners and Flyers.
+* **Who needs an editor:** customers who pick **Edited video** or **Social media reel** in step 3 of the booking, and custom
+  bookings that tick "I want an edited video". The booking shows a **Needs editor** tag.
+* **Routing:** when the booking becomes confirmed or paid (status change or recorded payment), the editing job is emailed to
+  every approved editor in the booking's state, or to every editor if that state has none. The first editor to accept gets
+  it; the other offers close and late clickers see "Another editor took this job first". In the booking's **Owners, Flyers
+  and editors** section you can also press **Send to editors near them** at any time, or assign one editor by hand.
+* **Raw footage:** after the shoot, the Flyer or owner on the job uploads to Google Drive (sharing set to anyone with the
+  link) and pastes the link in their dashboard job card. The team can paste or replace it in the booking's **Videos**
+  section. Saving emails the customer, the accepted editor and the team.
+* **Edited video:** the editor sees the raw link in their dashboard (and gets it by email), then pastes the finished video
+  link. The customer and team are emailed, the editor's job is marked completed and the booking moves to **completed**.
+  Record the editor's payout like any other job.
+* **Customer tracking:** My Bookings shows a **Your videos** card: Link to raw video, editing progress with the editor's first
+  name, and the edited video link with "Video edited. Your project is done."
+
+## 5d. Custom bookings
+
+For jobs agreed in person (for example at a hotel, resort or recreation centre) that did not go through the website.
+
+* The customer opens `/book/custom` (linked from the booking form, My Bookings and the footer) and enters their name, email,
+  phone, the type of event, what it is about, the amount they were told to pay, date, time, venue and whether they want an
+  edited video.
+* The booking arrives as **pending** with a **Custom booking** label and no price, so nobody pays early. The team gets the
+  usual alert.
+* Open it in the dashboard: **Check this custom booking** shows the amount they were told. **Accept and send payment details**
+  sets the price (editable) and confirms it; the customer gets an email with the amount and bank details. **Decline this
+  booking** cancels it with your reason by email.
+* Record their transfer as usual. Once paid, send the drone team; editors are offered the job when it is confirmed.
+
+## 5e. Reviews
 
 The **Write a Review** button on the home page opens a form (name, email, 1 to 5 stars, message up to 500 characters).
 Reviews are saved in `astrofly_reviews` as **pending**, the team gets an email, and they show on the site only after
@@ -187,6 +224,8 @@ Sent through Resend from `orders@samfredrobotics.com`:
 * Status updates when the team changes the status (the "confirmed" email includes the price and bank details)
 * Payment receipts when the team records a transfer
 * Free messages written in the dashboard under **Write to the customer**
+* "Your raw footage is ready" and "Your edited video is ready" with the Google Drive links
+* Editors: "An editing job is available near you" and "Raw footage is ready to edit"
 
 Emails go out over **SMTP through Resend** (`smtp.resend.com`, port 465, user `resend`, password = the Resend API
 key). If SMTP ever fails, the app retries through the Resend API with `RESEND_API_KEY`. The samfredrobotics.com

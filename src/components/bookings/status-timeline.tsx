@@ -12,7 +12,15 @@ const FLOW: { id: BookingStatus; label: string; body: string }[] = [
   { id: "completed", label: "Delivered", body: "The shoot is done and your files are on their way." },
 ]
 
-export function StatusTimeline({ status, events }: { status: BookingStatus; events: BookingEvent[] }) {
+const CUSTOM_FLOW: typeof FLOW = [
+  { id: "pending", label: "Received", body: "We are checking it matches what we agreed with you." },
+  { id: "confirmed", label: "Accepted", body: "We accepted your booking. Pay by bank transfer to get started." },
+  { id: "paid", label: "Paid", body: "Payment complete. Our drone team is scheduled for your shoot." },
+  { id: "completed", label: "Delivered", body: "The shoot is done and your videos are ready." },
+]
+
+export function StatusTimeline({ status, events, custom = false }: { status: BookingStatus; events: BookingEvent[]; custom?: boolean }) {
+  const flow = custom ? CUSTOM_FLOW : FLOW
   if (status === "cancelled") {
     const ev = [...events].reverse().find((e) => e.status === "cancelled")
     return (
@@ -29,16 +37,16 @@ export function StatusTimeline({ status, events }: { status: BookingStatus; even
       </div>
     )
   }
-  const current = FLOW.findIndex((s) => s.id === status)
+  const current = flow.findIndex((s) => s.id === status)
   return (
     <ol className="relative flex flex-col gap-1">
-      {FLOW.map((s, i) => {
+      {flow.map((s, i) => {
         const done = i < current
         const active = i === current
         const ev = [...events].reverse().find((e) => e.status === s.id)
         return (
           <li key={s.id} className="relative flex gap-4 pb-5 last:pb-0">
-            {i < FLOW.length - 1 && (
+            {i < flow.length - 1 && (
               <span className="absolute top-9 bottom-0 left-[17px] w-[2px] overflow-hidden rounded-full bg-fg/10">
                 <motion.span
                   className="block h-full w-full origin-top bg-signal"

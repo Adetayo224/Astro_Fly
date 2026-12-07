@@ -386,7 +386,7 @@ export function PayoutsPanel({ token }: { token: string }) {
 
   return (
     <div>
-      <PanelHeading eyebrow="Payouts" title="Money paid out" body="Every payment to owners and Flyers. Each one is emailed to them and shows in their payment history." />
+      <PanelHeading eyebrow="Payouts" title="Money paid out" body="Every payment to owners, Flyers and editors. Each one is emailed to them and shows in their payment history." />
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[
           ["Paid in total", formatNaira(total)],
@@ -501,6 +501,7 @@ const AUDIENCES: { id: MessageAudience; label: string }[] = [
   { id: "one", label: "One person" },
   { id: "owners", label: "All owners" },
   { id: "flyers", label: "All Flyers" },
+  { id: "editors", label: "All editors" },
   { id: "state", label: "Everyone in a state" },
   { id: "everyone", label: "Everyone" },
 ]
@@ -535,6 +536,8 @@ export function MessagesPanel({ token }: { token: string }) {
         ? approved.filter((p) => p.kind === "owner")
         : v.audience === "flyers"
           ? approved.filter((p) => p.kind === "flyer")
+          : v.audience === "editors"
+            ? approved.filter((p) => p.kind === "editor")
           : v.audience === "state"
             ? approved.filter((p) => p.state === v.target)
             : approved
@@ -561,7 +564,7 @@ export function MessagesPanel({ token }: { token: string }) {
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_420px]">
       <div>
-        <PanelHeading eyebrow="Messages" title="Email owners and Flyers" body="Messages go out from the website in the Astro_Fly email design. Bulk emails only go to approved people." />
+        <PanelHeading eyebrow="Messages" title="Email owners, Flyers and editors" body="Messages go out from the website in the Astro_Fly email design. Bulk emails only go to approved people." />
         <p className="eyebrow mt-8 mb-3">Sent messages</p>
         {!log ? (
           <Skeleton className="h-40 rounded-3xl" />

@@ -19,6 +19,7 @@ export function Footer() {
             <li><Link className="hover:text-signal-ink" href="/drones">Drones</Link></li>
             <li><Link className="hover:text-signal-ink" href="/#how-it-works">How it works</Link></li>
             <li><Link className="hover:text-signal-ink" href="/bookings">My Bookings</Link></li>
+            <li><Link className="hover:text-signal-ink" href="/book/custom">Custom booking</Link></li>
             <li><Link className="hover:text-signal-ink" href="/#faq">Questions</Link></li>
           </ul>
         </div>
@@ -27,8 +28,9 @@ export function Footer() {
           <ul className="mt-4 grid gap-2.5 text-[14px]">
             <li><Link className="font-semibold text-signal-ink hover:underline" href="/join/flyer">Become a Flyer</Link></li>
             <li><Link className="font-semibold text-signal-ink hover:underline" href="/join/owner">Register Your Drone</Link></li>
+            <li><Link className="font-semibold text-signal-ink hover:underline" href="/join/editor">Become an Editor</Link></li>
             <li><Link className="hover:text-signal-ink" href="/join">How it works</Link></li>
-            <li><Link className="hover:text-signal-ink" href="/partner">Owner and Flyer sign in</Link></li>
+            <li><Link className="hover:text-signal-ink" href="/partner">Partner sign in</Link></li>
           </ul>
         </div>
         <div>

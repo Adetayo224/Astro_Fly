@@ -11,11 +11,14 @@ import { Button, ButtonLink } from "@/components/ui/button"
 import { NIGERIAN_STATES } from "@/lib/booking-schema"
 import {
   DRONE_CONDITIONS,
+  EDITING_TOOLS,
+  editorEnrollSchema,
   flyerEnrollSchema,
   issuesToErrors,
   NIGERIAN_BANKS,
   OTHER,
   ownerEnrollSchema,
+  type PartnerKind,
   type UploadSlot,
 } from "@/lib/partners"
 import { cn } from "@/lib/utils"
@@ -183,26 +186,28 @@ export function PrivacyNotice() {
   )
 }
 
-function Terms({ v, set, errors, kind }: { v: Contact; set: (p: Partial<Contact>) => void; errors: Errors; kind: "owner" | "flyer" }) {
+const TERMS_NAME: Record<PartnerKind, string> = { owner: "owner", flyer: "Flyer", editor: "editor" }
+
+function Terms({ v, set, errors, kind }: { v: Contact; set: (p: Partial<Contact>) => void; errors: Errors; kind: PartnerKind }) {
   return (
     <>
       <PrivacyNotice />
       <p className="text-[13px] leading-relaxed text-subtle">
         Please read the{" "}
         <Link href={`/join#${kind}-terms`} target="_blank" className="font-medium text-signal-ink underline underline-offset-2">
-          {kind === "owner" ? "owner terms" : "Flyer terms"}
+          {TERMS_NAME[kind]} terms
         </Link>{" "}
         before you continue. They open in a new tab.
       </p>
       <CheckRow checked={v.terms} onChange={(c) => set({ terms: c })} invalid={!!errors.terms}>
-        I accept the Astro_Fly {kind === "owner" ? "owner" : "Flyer"} terms
+        I accept the Astro_Fly {TERMS_NAME[kind]} terms
       </CheckRow>
       {errors.terms && <p className="-mt-2 text-[12.5px] text-destructive">{errors.terms}</p>}
     </>
   )
 }
 
-function Success({ kind, email }: { kind: "owner" | "flyer"; email: string }) {
+function Success({ kind, email }: { kind: PartnerKind; email: string }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -212,7 +217,7 @@ function Success({ kind, email }: { kind: "owner" | "flyer"; email: string }) {
       <SuccessCheck size={96} />
       <h1 className="text-[28px] font-semibold">We received your enrollment</h1>
       <p className="text-[14.5px] leading-relaxed text-subtle">
-        Thank you. Your application as {kind === "owner" ? "a drone owner" : "a Flyer"} is now <span className="text-fg">pending review</span>.
+        Thank you. Your application as {kind === "owner" ? "a drone owner" : kind === "flyer" ? "a Flyer" : "an editor"} is now <span className="text-fg">pending review</span>.
         We sent a confirmation to <span className="text-fg">{email}</span> and will email you as soon as we decide, usually within a few
         working days.
       </p>
@@ -498,6 +503,98 @@ export function FlyerEnrollForm() {
       <BankFields v={f.contact} set={f.set} errors={e} step="05" />
       <Section step="06" title="Last step">
         <Terms v={f.contact} set={f.set} errors={e} kind="flyer" />
+        <SubmitBar sending={f.sending} label="Send my enrollment" />
+      </Section>
+    </form>
+  )
+}
+
+export function EditorEnrollForm() {
+  const f = useEnrollment()
+  const [years, setYears] = useState("")
+  const [tools, setTools] = useState<string[]>([])
+  const [otherTools, setOtherTools] = useState("")
+  const [portfolio, setPortfolio] = useState("")
+  const [idFront, setIdFront] = useState<Uploaded[]>([])
+  const [idBack, setIdBack] = useState<Uploaded[]>([])
+  const [passport, setPassport] = useState<Uploaded[]>([])
+  const e = f.errors
+  const clear = (k: string) => f.setErrors((x) => ({ ...x, [k]: "" }))
+
+  if (f.done) return <Success kind="editor" email={f.contact.email} />
+
+  const toggle = (t: string) => {
+    setTools((c) => (c.includes(t) ? c.filter((x) => x !== t) : [...c, t]))
+    clear("editing_tools")
+  }
+
+  const onSubmit = (ev: React.FormEvent) => {
+    ev.preventDefault()
+    const body = {
+      kind: "editor",
+      ...f.base(),
+      years_experience: years,
+      editing_tools: tools,
+      other_tools: otherTools,
+      portfolio_url: portfolio,
+      id_front_path: idFront[0]?.path ?? "",
+      id_back_path: idBack[0]?.path ?? "",
+      passport_path: passport[0]?.path ?? "",
+    }
+    const parsed = editorEnrollSchema.safeParse(body)
+    if (!parsed.success) {
+      const errs = issuesToErrors(parsed.error.issues)
+      if (errs.id_front_path) errs.id_front_path = "Add the front of your ID"
+      if (errs.id_back_path) errs.id_back_path = "Add the back of your ID"
+      if (errs.passport_path) errs.passport_path = "Add a passport photo"
+      return f.showErrors(errs)
+    }
+    void f.submit(body)
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <ContactFields v={f.contact} set={f.set} errors={e} />
+      <Section step="03" title="Your editing" body="We send you drone footage from events near you. You cut it into a finished video and send back the link.">
+        <Field label="Years of editing experience" htmlFor="ed-years" error={e.years_experience}>
+          <TextInput id="ed-years" inputMode="numeric" placeholder="2" value={years} invalid={!!e.years_experience} onChange={(x) => (setYears(x.target.value.replace(/\D/g, "").slice(0, 2)), clear("years_experience"))} />
+        </Field>
+        <Field label="Software you edit with" error={e.editing_tools} hint="Pick every one you are comfortable with.">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[...EDITING_TOOLS, OTHER].map((t) => (
+              <Chip key={t} multi selected={tools.includes(t)} onClick={() => toggle(t)} className="justify-start">
+                {t === OTHER ? "Others" : t}
+              </Chip>
+            ))}
+          </div>
+        </Field>
+        {tools.includes(OTHER) && (
+          <Field label="Which other software?" htmlFor="ed-other" error={e.other_tools}>
+            <TextInput id="ed-other" value={otherTools} invalid={!!e.other_tools} onChange={(x) => (setOtherTools(x.target.value), clear("other_tools"))} />
+          </Field>
+        )}
+        <Field label="Link to videos you have edited" htmlFor="ed-port" error={e.portfolio_url} hint="Instagram, YouTube, TikTok, Google Drive or your website. We watch these before approving you.">
+          <TextInput id="ed-port" type="url" inputMode="url" placeholder="https://" value={portfolio} invalid={!!e.portfolio_url} onChange={(x) => (setPortfolio(x.target.value), clear("portfolio_url"))} />
+        </Field>
+      </Section>
+
+      <Section step="04" title="Your documents" body="A photo or PDF of each, up to 5 MB. These stay private.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Government ID, front" error={e.id_front_path} hint="NIN slip, voter's card, driver's licence or passport">
+            <FileDrop slot="id_front" value={idFront} onChange={(v) => (setIdFront(v), clear("id_front_path"))} getTarget={f.getTarget("id_front")} label="Add front" invalid={!!e.id_front_path} />
+          </Field>
+          <Field label="Government ID, back" error={e.id_back_path}>
+            <FileDrop slot="id_back" value={idBack} onChange={(v) => (setIdBack(v), clear("id_back_path"))} getTarget={f.getTarget("id_back")} label="Add back" invalid={!!e.id_back_path} />
+          </Field>
+          <Field label="Passport photo" error={e.passport_path} hint="A clear photo of your face on a plain background">
+            <FileDrop slot="passport" value={passport} onChange={(v) => (setPassport(v), clear("passport_path"))} getTarget={f.getTarget("passport")} label="Add photo" invalid={!!e.passport_path} />
+          </Field>
+        </div>
+      </Section>
+
+      <BankFields v={f.contact} set={f.set} errors={e} step="05" />
+      <Section step="06" title="Last step">
+        <Terms v={f.contact} set={f.set} errors={e} kind="editor" />
         <SubmitBar sending={f.sending} label="Send my enrollment" />
       </Section>
     </form>

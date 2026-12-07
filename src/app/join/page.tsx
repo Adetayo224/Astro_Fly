@@ -4,7 +4,7 @@ import { Footer } from "@/components/shell/footer"
 
 export const metadata: Metadata = {
   title: "Work with us",
-  description: "Become an Astro_Fly drone owner or Flyer. Get drone shoot jobs near you in Nigeria and get paid after every job.",
+  description: "Become an Astro_Fly drone owner, Flyer or video editor. Get drone shoot and editing jobs near you in Nigeria and get paid after every job.",
 }
 
 const OWNER_TERMS = [
@@ -29,15 +29,27 @@ const FLYER_TERMS = [
   "We may suspend or remove you for safety problems, missed jobs, false information or poor conduct.",
 ]
 
+const EDITOR_TERMS = [
+  "The details, documents and past work you give us are true and belong to you.",
+  "You may accept or decline each editing job. The first editor to accept a job gets it, so only accept jobs you can finish on time.",
+  "Deliver the finished video within the time we agree for each job, as a link anyone with it can open (for example Google Drive set to anyone with the link).",
+  "All footage and edits belong to the customer and Astro_Fly. Keep the raw footage private, delete your copies once the job is paid, and never post it without our permission.",
+  "Use only music, fonts and graphics you have the right to use.",
+  "We pay the agreed fee for each completed job by bank transfer to the account in your name. Bank details only change with our approval.",
+  "You do not take payment from, or make separate deals with, customers we bring to you.",
+  "We may suspend or remove you for late or poor work, false information or sharing footage.",
+]
+
 export default function JoinPage() {
   return (
     <>
       <div className="pt-[calc(env(safe-area-inset-top)+56px)] md:pt-16">
         <JoinSection id="join" />
-        <section className="mx-auto grid max-w-7xl gap-4 px-5 pb-24 md:grid-cols-2 md:px-8">
+        <section className="mx-auto grid max-w-7xl gap-4 px-5 pb-24 md:grid-cols-2 md:px-8 lg:grid-cols-3">
           {[
             { id: "owner-terms", title: "Owner terms", items: OWNER_TERMS },
             { id: "flyer-terms", title: "Flyer terms", items: FLYER_TERMS },
+            { id: "editor-terms", title: "Editor terms", items: EDITOR_TERMS },
           ].map((t) => (
             <div key={t.id} id={t.id} className="scroll-mt-28 rounded-[28px] border border-line bg-surface/50 p-6 md:p-7">
               <p className="eyebrow">Terms</p>

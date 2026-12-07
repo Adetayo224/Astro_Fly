@@ -1,6 +1,6 @@
 import "server-only"
 import { randomInt, randomUUID } from "node:crypto"
-import type { BookingData } from "@/lib/booking-schema"
+import { wantsEditing, type BookingData, type CustomBookingData } from "@/lib/booking-schema"
 import { DRONES } from "@/lib/drones"
 import type { Booking, BookingEvent, BookingStatus } from "@/lib/types"
 import { mockDB } from "./mock-store"
@@ -21,7 +21,6 @@ function droneName(slug: string) {
 }
 
 export async function createBooking(input: BookingData): Promise<Booking> {
-  const sb = supabaseAdmin()
   const now = new Date().toISOString()
   const id = randomUUID()
   const pricing = await getPricing()
@@ -51,6 +50,10 @@ export async function createBooking(input: BookingData): Promise<Booking> {
     pilot_fee: input.has_pilot === "no" ? pricing.pilotFeeNaira : 0,
     pilot_name: null,
     pilot_phone: null,
+    ...NO_VIDEO,
+    needs_editor: wantsEditing(input.deliverables),
+    is_custom: false,
+    custom_amount: null,
     notes: input.notes || null,
     pay_option: input.pay_option,
     // Quoted from the dashboard prices; the team can still change it on the booking
@@ -62,13 +65,77 @@ export async function createBooking(input: BookingData): Promise<Booking> {
     updated_at: now,
   }
 
+  return insertBooking(row)
+}
+
+const NO_VIDEO = {
+  editor_name: null,
+  raw_video_url: null,
+  raw_video_at: null,
+  raw_video_by: null,
+  edited_video_url: null,
+  edited_video_at: null,
+  edited_video_by: null,
+}
+
+/**
+ * A booking agreed in person (for example at a hotel or event centre) and registered on the site.
+ * It waits as pending with no price until the team checks it matches what was agreed and accepts it.
+ */
+export async function createCustomBooking(input: CustomBookingData): Promise<Booking> {
+  const now = new Date().toISOString()
+  const row: Omit<Booking, "reference"> = {
+    id: randomUUID(),
+    status: "pending",
+    full_name: input.full_name,
+    email: input.email,
+    phone: input.phone,
+    whatsapp: input.phone,
+    event_type: input.event_type,
+    event_date: input.event_date,
+    start_time: input.start_time,
+    duration: "As agreed",
+    custom_duration: null,
+    venue_name: input.venue_name,
+    address: input.address,
+    city: input.city,
+    state: input.state,
+    setting: input.setting,
+    guests: "",
+    drone_slug: null,
+    drone_name: "As agreed with the team",
+    deliverables: input.needs_editor ? ["raw_footage", "edited_video"] : ["raw_footage"],
+    needs_pilot: false,
+    pilot_fee: 0,
+    pilot_name: null,
+    pilot_phone: null,
+    ...NO_VIDEO,
+    needs_editor: input.needs_editor,
+    is_custom: true,
+    custom_amount: input.amount,
+    notes: input.about,
+    pay_option: "later",
+    // Set when the team accepts, so nobody pays before we have checked it
+    price: null,
+    amount_paid: 0,
+    payment_reference: null,
+    admin_note: null,
+    created_at: now,
+    updated_at: now,
+  }
+  return insertBooking(row, "Custom booking received. We are checking it matches what we agreed")
+}
+
+async function insertBooking(row: Omit<Booking, "reference">, firstNote = "Booking received"): Promise<Booking> {
+  const sb = supabaseAdmin()
+  const { id, created_at: now } = row
   if (!sb) {
     const db = mockDB()
     let reference = newReference()
     while (db.bookings.some((b) => b.reference === reference)) reference = newReference()
     const booking = { ...row, reference }
     db.bookings.unshift(booking)
-    db.events.push({ id: randomUUID(), booking_id: id, status: "pending", note: "Booking received", created_at: now })
+    db.events.push({ id: randomUUID(), booking_id: id, status: "pending", note: firstNote, created_at: now })
     return booking
   }
 
@@ -77,7 +144,7 @@ export async function createBooking(input: BookingData): Promise<Booking> {
     const reference = newReference()
     const { data, error } = await sb.from(T.bookings).insert({ ...row, reference }).select().single()
     if (!error) {
-      await sb.from(T.events).insert({ booking_id: id, status: "pending", note: "Booking received" })
+      await sb.from(T.events).insert({ booking_id: id, status: "pending", note: firstNote })
       return data as Booking
     }
     if (error.code !== "23505") throw new Error(error.message)
@@ -134,6 +201,13 @@ export interface BookingPatch {
   admin_note?: string | null
   pilot_name?: string | null
   pilot_phone?: string | null
+  editor_name?: string | null
+  raw_video_url?: string | null
+  raw_video_at?: string | null
+  raw_video_by?: string | null
+  edited_video_url?: string | null
+  edited_video_at?: string | null
+  edited_video_by?: string | null
 }
 
 export async function updateBooking(id: string, patch: BookingPatch, note?: string) {

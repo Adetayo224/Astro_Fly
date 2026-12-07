@@ -13,7 +13,7 @@ export async function GET(req: Request) {
 
 const schema = z
   .object({
-    audience: z.enum(["one", "owners", "flyers", "state", "everyone"]),
+    audience: z.enum(["one", "owners", "flyers", "editors", "state", "everyone"]),
     target: z.string().max(80).nullable().optional(),
     subject: z.string().trim().min(3, "Add a subject").max(150),
     body: z.string().trim().min(5, "Write your message").max(5000),

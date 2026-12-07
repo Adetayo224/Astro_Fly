@@ -1,13 +1,27 @@
 import { z } from "zod"
 import { NIGERIAN_STATES } from "./booking-schema"
 
-/** Drone owners and Flyers (people who fly drones) who work with Astro_Fly. Shared by forms and server. */
+/** Drone owners, Flyers (people who fly drones) and video editors who work with Astro_Fly. Shared by forms and server. */
 
-export type PartnerKind = "owner" | "flyer"
+export const PARTNER_KINDS = ["owner", "flyer", "editor"] as const
+export type PartnerKind = (typeof PARTNER_KINDS)[number]
 export const PARTNER_STATUSES = ["pending", "approved", "rejected", "suspended", "removed"] as const
 export type PartnerStatus = (typeof PARTNER_STATUSES)[number]
 
-export const KIND_LABEL: Record<PartnerKind, string> = { owner: "Drone owner", flyer: "Flyer" }
+export const KIND_LABEL: Record<PartnerKind, string> = { owner: "Drone owner", flyer: "Flyer", editor: "Editor" }
+/** "a drone owner", "a Flyer", "an editor" in running text */
+export const KIND_PHRASE: Record<PartnerKind, string> = { owner: "a drone owner", flyer: "a Flyer", editor: "an editor" }
+export const KIND_PLURAL: Record<PartnerKind, string> = { owner: "Drone owners", flyer: "Flyers", editor: "Editors" }
+
+/** Software editors can pick from when they enrol */
+export const EDITING_TOOLS = [
+  "Adobe Premiere Pro",
+  "Final Cut Pro",
+  "DaVinci Resolve",
+  "Adobe After Effects",
+  "CapCut",
+  "VN Editor",
+] as const
 export const PARTNER_STATUS_LABEL: Record<PartnerStatus, string> = {
   pending: "Pending",
   approved: "Approved",
@@ -168,6 +182,27 @@ export const flyerEnrollSchema = contactSchema
     }
   })
 
+export const editorEnrollSchema = contactSchema
+  .extend(bankSchema.shape)
+  .extend({
+    years_experience: z.coerce.number().int("Whole years").min(0, "Cannot be below zero").max(60, "Check the number of years"),
+    editing_tools: z.array(z.string().max(60)).min(1, "Pick the software you edit with").max(12),
+    other_tools: z.string().trim().max(200).optional(),
+    id_front_path: filePath,
+    id_back_path: filePath,
+    passport_path: filePath,
+    portfolio_url: z
+      .string()
+      .trim()
+      .max(300)
+      .refine((v) => /^https?:\/\/\S+\.\S+/.test(v), "Paste a link to videos you have edited, starting with https://"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.editing_tools.includes(OTHER) && (v.other_tools ?? "").length < 2) {
+      ctx.addIssue({ code: "custom", path: ["other_tools"], message: "Tell us which other software you use" })
+    }
+  })
+
 export type OwnerEnrollInput = z.input<typeof ownerEnrollSchema>
 export type FlyerEnrollInput = z.input<typeof flyerEnrollSchema>
 
@@ -181,6 +216,7 @@ export const profileEditSchema = z.object({
   years_experience: z.coerce.number().int().min(0).max(60).optional(),
   drones_can_fly: z.array(z.string()).optional(),
   other_drones: z.string().trim().max(200).optional(),
+  editing_tools: z.array(z.string().max(60)).max(12).optional(),
   portfolio_url: z
     .string()
     .trim()
@@ -229,6 +265,8 @@ export interface Partner {
   years_experience: number | null
   drones_can_fly: string[]
   other_drones: string | null
+  /** Editors: software they edit with */
+  editing_tools: string[]
   id_front_path: string | null
   id_back_path: string | null
   licence_path: string | null
@@ -313,7 +351,7 @@ export interface Payout {
   created_at: string
 }
 
-export type MessageAudience = "one" | "owners" | "flyers" | "state" | "everyone"
+export type MessageAudience = "one" | "owners" | "flyers" | "editors" | "state" | "everyone"
 export interface MessageLog {
   id: string
   audience: MessageAudience
@@ -343,6 +381,11 @@ export interface PartnerJob {
     drone_name: string
     customer_first_name: string
     customer_phone: string | null
+    needs_editor: boolean
+    editor_name: string | null
+    /** Shown to the shoot crew, and to the editor once they accept */
+    raw_video_url: string | null
+    edited_video_url: string | null
   }
   drone_label: string | null
 }

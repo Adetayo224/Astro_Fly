@@ -9,9 +9,16 @@ export const EVENT_TYPES = [
   "Corporate launch",
   "Real estate",
   "Sports",
+  "Hotel or resort advert",
+  "Business advert",
   "Other",
 ] as const
 
+
+/** Picking any of these means the footage needs an editor */
+export const EDITING_DELIVERABLES = ["edited_video", "social_reel"] as const
+export const wantsEditing = (deliverables: readonly string[]) =>
+  deliverables.some((d) => (EDITING_DELIVERABLES as readonly string[]).includes(d))
 
 export const DELIVERABLES = [
   { id: "photos", label: "Photos" },
@@ -125,6 +132,41 @@ export const STEP_FIELDS = [
   ["drone_slug", "deliverables", "has_pilot", "notes"],
   ["pay_option", "terms"],
 ] as const
+
+/** Bookings agreed in person (at a hotel, resort or event centre) and registered on the site afterwards. */
+export const customBookingSchema = z.object({
+  full_name: z.string().trim().min(2, "Tell us your full name").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  phone,
+  event_type: z.string().min(1, "Choose the type of event"),
+  about: z.string().trim().min(10, "Tell us a little about the event").max(2000),
+  amount: z.coerce
+    .number({ message: "Enter the amount you were told" })
+    .int("Whole naira only")
+    .min(1000, "Enter the amount you were told")
+    .max(100_000_000, "Check the amount"),
+  event_date: z
+    .string()
+    .min(1, "Pick the event date")
+    .refine((v) => v >= todayISO(), "The date cannot be in the past"),
+  start_time: z.string().min(1, "Pick a start time"),
+  venue_name: z.string().trim().min(2, "Enter the venue name").max(160),
+  address: z.string().trim().min(5, "Enter the full address").max(300),
+  city: z.string().trim().min(2, "Enter the city").max(80),
+  state: z.string().refine((v) => (NIGERIAN_STATES as readonly string[]).includes(v), "Choose the state"),
+  setting: z.enum(["indoor", "outdoor", "both"], { message: "Indoor or outdoor?" }),
+  needs_editor: z.boolean(),
+  terms: z.literal(true, { message: "Please confirm the details are what we agreed" }),
+})
+export type CustomBookingInput = z.input<typeof customBookingSchema>
+export type CustomBookingData = z.output<typeof customBookingSchema>
+
+/** A shared link to footage: Google Drive, Dropbox, WeTransfer, YouTube and so on */
+export const videoLinkSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((v) => /^https?:\/\/[^\s/]+\.[^\s]+$/.test(v), "Paste the full link, starting with https://")
 
 export const lookupSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter the email you booked with"),
